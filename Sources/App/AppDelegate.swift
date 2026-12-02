@@ -12,8 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMainWindow().showWindow(nil)
         NotificationCenter.default.addObserver(self, selector: #selector(languageDidChange),
                                                name: Localization.didChange, object: nil)
-        DynamicIslandManager.shared.onOpenMainWindow = { [weak self] in
-            self?.showMainWindow()
+        DynamicIslandManager.shared.onOpenMainWindow = { [weak self] toolID in
+            self?.showMainWindow(toolID: toolID)
         }
         DynamicIslandManager.shared.startIfEnabled()
         NSApp.activate(ignoringOtherApps: true)
@@ -117,11 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showMainWindow() {
+    private func showMainWindow(toolID: String? = nil) {
         removeBackgroundStatusItem()
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
+        if let toolID { mainWindowController?.selectTool(withID: toolID) }
         mainWindowController?.showWindow(nil)
         mainWindowController?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

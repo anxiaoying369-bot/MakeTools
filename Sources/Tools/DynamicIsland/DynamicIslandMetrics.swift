@@ -21,6 +21,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
     case calendarCountdown
     case webBookmarks
     case lanTransfer
+    case shortcutCommands
 
     public var title: String {
         switch self {
@@ -36,6 +37,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .calendarCountdown: return L10n.text("calendar.calendarAndCountdowns", "日历与日期倒计时")
         case .webBookmarks: return L10n.text("island.webBookmarks", "网络书签")
         case .lanTransfer: return L10n.text("island.localNetworkTransferCard", "局域网传输卡片")
+        case .shortcutCommands: return L10n.text("shortcutCommands.title", "快捷命令")
         }
     }
 
@@ -53,6 +55,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .calendarCountdown: return L10n.text("island.browseTheCalendarAndSeeDaysRemaining", "浏览月历，查看事件还剩几天或已过去几天")
         case .webBookmarks: return L10n.text("island.saveFrequentlyUsedWebsitesAndOpenThem", "保存常用网页并用默认浏览器打开")
         case .lanTransfer: return L10n.text("island.startReceivingFilesShowAQrCode", "在展开面板开启接收、查看二维码或复制上传链接")
+        case .shortcutCommands: return L10n.text("shortcutCommands.subtitle", "在终端运行已保存的命令")
         }
     }
 
@@ -70,6 +73,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .calendarCountdown: return "calendar"
         case .webBookmarks: return "bookmark"
         case .lanTransfer: return "wifi"
+        case .shortcutCommands: return "terminal"
         }
     }
 
@@ -178,6 +182,7 @@ enum IslandExpandedCard: String, CaseIterable {
     case calendar
     case bookmarks
     case lanTransfer
+    case shortcutCommands
 
     var title: String {
         switch self {
@@ -188,6 +193,7 @@ enum IslandExpandedCard: String, CaseIterable {
         case .calendar: return L10n.text("calendar.calendar", "日历")
         case .bookmarks: return L10n.text("island.webBookmarks", "网络书签")
         case .lanTransfer: return L10n.text("lanTransfer.title", "局域网传输")
+        case .shortcutCommands: return L10n.text("shortcutCommands.title", "快捷命令")
         }
     }
 

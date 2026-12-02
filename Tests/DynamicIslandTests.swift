@@ -228,11 +228,11 @@ struct DynamicIslandTests {
     private static func testCustomExpandedLayout() {
         let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let order = IslandExpandedCard.restoredOrder(from: ["shelf", "shelf", "unknown", "focus"])
-        check(order == [.shelf, .focus, .performance, .audio, .calendar, .bookmarks, .lanTransfer],
+        check(order == [.shelf, .focus, .performance, .audio, .calendar, .bookmarks, .lanTransfer, .shortcutCommands],
               "Saved layouts should keep unique cards and append new cards")
         check(IslandExpandedCard.restoredOrder(from: []) == IslandExpandedCard.allCases,
               "An existing installation should keep the default order")
-        check(IslandExpandedLayout.grid.gridRows(for: order) == [[.shelf, .focus], [.performance, .audio], [.calendar, .bookmarks], [.lanTransfer]],
+        check(IslandExpandedLayout.grid.gridRows(for: order) == [[.shelf, .focus], [.performance, .audio], [.calendar, .bookmarks], [.lanTransfer, .shortcutCommands]],
               "Grid fills rows from left to right according to the saved order")
         check(IslandExpandedLayout.grid.gridRows(for: [.audio, .shelf, .focus]) == [[.audio, .shelf], [.focus]],
               "A grid with an odd number of active cards should include a final single-card row")
@@ -438,7 +438,7 @@ struct DynamicIslandTests {
         check(countdown.map(\.holiday.name) == ["国庆节", "元旦"] && countdown.first?.days == 0,
               "Holiday countdown should group the break and ignore makeup workdays")
         check(IslandExpandedCard.moving(.calendar, onto: .audio, in: IslandExpandedCard.allCases)
-                == [.performance, .calendar, .audio, .focus, .shelf, .bookmarks, .lanTransfer],
+                == [.performance, .calendar, .audio, .focus, .shelf, .bookmarks, .lanTransfer, .shortcutCommands],
               "Dragging a card earlier should preserve the relative order of other cards")
         check(IslandExpandedCard.moving(.performance, onto: .focus, in: [.performance, .audio, .focus, .calendar])
                 == [.audio, .focus, .performance, .calendar],

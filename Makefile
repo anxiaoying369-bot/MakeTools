@@ -7,6 +7,7 @@ ISLAND_TEST_BIN := $(ROOT_DIR)/build/DynamicIslandTests
 INSTALL_TEST_BIN := $(ROOT_DIR)/build/InstallationTests
 LOCALIZATION_TEST_BIN := $(ROOT_DIR)/build/LocalizationTests
 LAN_TEST_BIN := $(ROOT_DIR)/build/LANTransferTests
+SHORTCUT_TEST_BIN := $(ROOT_DIR)/build/ShortcutCommandsTests
 
 .PHONY: build test run dmg package install preview-demo clean
 
@@ -54,6 +55,13 @@ test:
 		Tests/LocalizationTests.swift \
 		-o $(LOCALIZATION_TEST_BIN)
 	@$(LOCALIZATION_TEST_BIN) "$(ROOT_DIR)/Resources/Languages"
+	@swiftc -target $(TARGET) -sdk "$(SDK_PATH)" -parse-as-library \
+		Sources/Core/Localization.swift \
+		Sources/Tools/ShortcutCommands/ShortcutCommandStore.swift \
+		Sources/Tools/ShortcutCommands/TerminalCommandRunner.swift \
+		Tests/ShortcutCommandsTests.swift \
+		-o $(SHORTCUT_TEST_BIN)
+	@$(SHORTCUT_TEST_BIN)
 
 run: build
 	@open build/MakeTools.app

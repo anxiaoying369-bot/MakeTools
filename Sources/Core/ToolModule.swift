@@ -16,6 +16,7 @@ public enum ToolRegistry {
             MarkdownPreviewTool(),
             DynamicIslandTool(),
             LANTransferTool(),
+            ShortcutCommandsTool(),
             ExtensionsOverviewTool()
         ]
     }

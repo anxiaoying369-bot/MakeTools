@@ -5,7 +5,7 @@ import QuickLookThumbnailing
 
 /// Non-activating borderless floating panel used for the Dynamic Island overlay.
 private final class DynamicIslandPanel: NSPanel, NSDraggingDestination {
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
     // The window is a fallback destination even when a native control owns the hit view.
@@ -24,6 +24,10 @@ private final class DynamicIslandPanel: NSPanel, NSDraggingDestination {
     func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         (contentView as? DynamicIslandContentView)?.performDragOperation(sender) ?? false
     }
+}
+
+private final class IslandFolderPathField: NSTextField {
+    override var needsPanelToBecomeKey: Bool { true }
 }
 
 private enum IslandColors {
@@ -780,7 +784,7 @@ public final class DynamicIslandContentView: NSView {
     private var trackingArea: NSTrackingArea?
     private var hoverInWorkItem: DispatchWorkItem?
     private var hoverOutWorkItem: DispatchWorkItem?
-    private var clipboardMenu: NSMenu?
+    private var trackedMenu: NSMenu?
     private lazy var passwordBook = PasswordBookWindowController()
     private var calendarCountdown: CalendarCountdownWindowController?
     private weak var presentedPasswordBook: NSWindow?
@@ -919,6 +923,18 @@ public final class DynamicIslandContentView: NSView {
     private var bookmarkLinks: [IslandChipButton] = []
     private weak var bookmarkManageButton: IslandChipButton?
 
+    private var shortcutCard = IslandCardView()
+    private let shortcutStore = ShortcutCommandStore()
+    private var shortcuts: [ShortcutCommand] = []
+    private var shortcutObserver: NSObjectProtocol?
+    private var shortcutReadFailed = false
+    private var shortcutIsSending = false
+    private var shortcutFailure: TerminalCommandRunner.Failure?
+    private let shortcutStatus = NSTextField(labelWithString: "")
+    private weak var shortcutRun: IslandChipButton?
+    private weak var shortcutMenuButton: IslandChipButton?
+    private weak var shortcutSettings: IslandChipButton?
+
     private var lanTransferCard = IslandCardView()
     private let lanTransfer = LANTransferController.shared
     private var lanTransferObserver: NSObjectProtocol?
@@ -945,7 +961,7 @@ public final class DynamicIslandContentView: NSView {
     private let shelfHeaderLabel = NSTextField(labelWithString: L10n.text("island.shelf09", "暂存架 (0/9)"))
     private let shelfActionsGroup = NSStackView()
     private var shelfActionButtons: [NSButton] = []
-    private let shelfHintLabel = NSTextField(labelWithString: L10n.text("island.dragUpToNineFilesToDynamic", "拖入文件到顶部灵动岛（支持多文件九宫格）"))
+    private let shelfFolderPath = IslandFolderPathField(frame: .zero)
     private var shelfCells: [ShelfGridCellView] = []
 
     // Expanded footer: Clipboard History
@@ -979,6 +995,10 @@ public final class DynamicIslandContentView: NSView {
             forName: LANTransferController.didChange, object: lanTransfer, queue: .main
         ) { [weak self] _ in self?.refreshLANTransferCard() }
         refreshLANTransferCard()
+        shortcutObserver = NotificationCenter.default.addObserver(
+            forName: ShortcutCommandStore.didChange, object: shortcutStore.defaults, queue: .main
+        ) { [weak self] _ in self?.reloadShortcutCommands() }
+        reloadShortcutCommands()
         appearanceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -995,6 +1015,7 @@ public final class DynamicIslandContentView: NSView {
 
     deinit {
         if let lanTransferObserver { NotificationCenter.default.removeObserver(lanTransferObserver) }
+        if let shortcutObserver { NotificationCenter.default.removeObserver(shortcutObserver) }
         if let appearanceObserver { NSWorkspace.shared.notificationCenter.removeObserver(appearanceObserver) }
         lanTransferLinkWindow?.close()
     }
@@ -1282,6 +1303,7 @@ public final class DynamicIslandContentView: NSView {
         timerCard = buildTimerCard()
         calendarCard = buildCalendarCard()
         lanTransferCard = buildLANTransferCard()
+        shortcutCard = buildShortcutCommandsCard()
         bookmarkCard = buildBookmarkCard()
         webBookmarks = (try? webBookmarkStore.load()) ?? []
         refreshBookmarkCard()
@@ -1705,6 +1727,143 @@ public final class DynamicIslandContentView: NSView {
         }
     }
 
+    private func buildShortcutCommandsCard() -> IslandCardView {
+        let card = IslandCardView()
+        let manage = IslandChipButton(title: L10n.text("shortcutCommands.manage", "管理"), fontSize: 10,
+                                     horizontalPadding: 9, height: 17, target: self, action: #selector(manageShortcutCommands))
+        manage.setAccessibilityLabel(L10n.text("shortcutCommands.manageNamed", "管理快捷命令"))
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
+        let header = NSStackView(views: [
+            makeCardHeader(symbolName: "terminal", title: L10n.text("shortcutCommands.title", "快捷命令")), spacer, manage
+        ])
+        header.alignment = .centerY
+        header.spacing = 5
+
+        let run = IslandChipButton(title: "", fontSize: 10, horizontalPadding: 9, height: 17,
+                                  target: self, action: #selector(runNewestShortcut))
+        run.cell?.lineBreakMode = .byTruncatingTail
+        run.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let all = IslandChipButton(title: L10n.text("island.all", "全部"), fontSize: 10,
+                                  horizontalPadding: 9, height: 17, target: self, action: #selector(showShortcutMenu(_:)))
+        all.setAccessibilityLabel(L10n.text("shortcutCommands.all", "全部快捷命令"))
+        let settings = IslandChipButton(title: L10n.text("shortcutCommands.openSettings", "打开系统设置"), fontSize: 10,
+                                       horizontalPadding: 9, height: 17, target: self, action: #selector(openShortcutAutomationSettings))
+        shortcutRun = run
+        shortcutMenuButton = all
+        shortcutSettings = settings
+        let actions = NSStackView(views: [run, all, settings])
+        actions.alignment = .centerY
+        actions.spacing = 5
+
+        shortcutStatus.font = .systemFont(ofSize: 10.5, weight: .medium)
+        shortcutStatus.lineBreakMode = .byTruncatingTail
+        shortcutStatus.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView(views: [header, actions, shortcutStatus])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 7),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -10),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: card.bottomAnchor, constant: -6),
+            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            actions.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
+            shortcutStatus.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
+        return card
+    }
+
+    private func reloadShortcutCommands() {
+        do {
+            shortcuts = try shortcutStore.load()
+            shortcutReadFailed = false
+        } catch {
+            shortcuts = []
+            shortcutReadFailed = true
+        }
+        refreshShortcutCommandsCard()
+    }
+
+    private func refreshShortcutCommandsCard() {
+        let name = shortcuts.first?.name ?? ""
+        shortcutRun?.title = name
+        shortcutRun?.setAccessibilityLabel(L10n.text("shortcutCommands.runNamed", "运行 {name}", ["name": name]))
+        shortcutRun?.toolTip = name
+        shortcutRun?.isHidden = shortcuts.isEmpty
+        shortcutRun?.isEnabled = !shortcutIsSending
+        shortcutMenuButton?.isHidden = shortcuts.count < 2
+        shortcutMenuButton?.isEnabled = !shortcutIsSending
+        shortcutSettings?.isHidden = shortcutFailure != .automationDenied
+
+        let message: String
+        if shortcutIsSending {
+            message = L10n.text("shortcutCommands.sending", "正在将命令发送到终端")
+        } else if let shortcutFailure {
+            message = shortcutFailure.message
+        } else if shortcutReadFailed {
+            message = L10n.text("shortcutCommands.loadFailed", "无法读取已保存的命令。")
+        } else if shortcuts.isEmpty {
+            message = L10n.text("shortcutCommands.islandEmpty", "点击「管理」添加命令")
+        } else {
+            message = ""
+        }
+        shortcutStatus.stringValue = message
+        shortcutStatus.toolTip = message
+        shortcutStatus.textColor = shortcutFailure != nil || shortcutReadFailed ? .systemOrange : .lightGray
+        shortcutStatus.isHidden = message.isEmpty
+    }
+
+    @objc private func manageShortcutCommands() {
+        manager?.openMainWindow(toolID: ShortcutCommandsTool.toolID)
+    }
+
+    @objc private func openShortcutAutomationSettings() {
+        TerminalCommandRunner.openAutomationSettings()
+    }
+
+    @objc private func runNewestShortcut() {
+        if let shortcut = shortcuts.first { runShortcut(shortcut) }
+    }
+
+    @objc private func showShortcutMenu(_ sender: NSButton) {
+        guard !shortcutIsSending, trackedMenu == nil, sender.window != nil else { return }
+        let menu = NSMenu()
+        for shortcut in shortcuts {
+            let item = NSMenuItem(title: shortcut.name, action: #selector(runSelectedShortcut(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = shortcut.id
+            menu.addItem(item)
+        }
+        trackMenu(menu, from: sender)
+    }
+
+    @objc private func runSelectedShortcut(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID, let shortcut = shortcuts.first(where: { $0.id == id }) else { return }
+        runShortcut(shortcut)
+    }
+
+    private func runShortcut(_ shortcut: ShortcutCommand) {
+        guard !shortcutIsSending else { return }
+        shortcutIsSending = true
+        shortcutFailure = nil
+        refreshShortcutCommandsCard()
+        Task { @MainActor [weak self] in
+            defer {
+                self?.shortcutIsSending = false
+                self?.refreshShortcutCommandsCard()
+            }
+            do {
+                try await TerminalCommandRunner.run(shortcut.command)
+            } catch {
+                self?.shortcutFailure = error as? TerminalCommandRunner.Failure ?? .deliveryFailed
+            }
+        }
+    }
+
     private func buildBookmarkCard() -> IslandCardView {
         let card = IslandCardView()
         let spacer = NSView()
@@ -1857,16 +2016,26 @@ public final class DynamicIslandContentView: NSView {
             rowStacks.append(rowStack)
         }
 
-        shelfHintLabel.font = .systemFont(ofSize: 10)
-        shelfHintLabel.textColor = NSColor(white: 0.54, alpha: 1.0)
-        shelfHintLabel.alignment = .center
-        shelfHintLabel.lineBreakMode = .byTruncatingTail
-        shelfHintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        shelfHintLabel.heightAnchor.constraint(equalToConstant: 13).isActive = true
+        let folderPlaceholder = L10n.text("island.quickOpenFolder", "快速打开文件夹 · 输入路径后按回车")
+        shelfFolderPath.placeholderString = folderPlaceholder
+        shelfFolderPath.setAccessibilityLabel(folderPlaceholder)
+        shelfFolderPath.font = .systemFont(ofSize: 11)
+        shelfFolderPath.controlSize = .small
+        shelfFolderPath.isEditable = true
+        shelfFolderPath.isSelectable = true
+        shelfFolderPath.isBordered = true
+        shelfFolderPath.isBezeled = true
+        shelfFolderPath.bezelStyle = .roundedBezel
+        shelfFolderPath.drawsBackground = true
+        shelfFolderPath.usesSingleLineMode = true
+        shelfFolderPath.target = self
+        shelfFolderPath.action = #selector(openShelfFolder(_:))
+        shelfFolderPath.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        shelfFolderPath.heightAnchor.constraint(equalToConstant: 21).isActive = true
 
         stack.addArrangedSubview(headerRow)
         stack.addArrangedSubview(gridColumn)
-        stack.addArrangedSubview(shelfHintLabel)
+        stack.addArrangedSubview(shelfFolderPath)
 
         card.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -1877,7 +2046,7 @@ public final class DynamicIslandContentView: NSView {
             headerRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             headerRow.heightAnchor.constraint(equalToConstant: 18),
             gridColumn.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            shelfHintLabel.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            shelfFolderPath.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
         for rowStack in rowStacks {
             rowStack.widthAnchor.constraint(equalTo: gridColumn.widthAnchor).isActive = true
@@ -1895,9 +2064,10 @@ public final class DynamicIslandContentView: NSView {
         let hideFooter = !manager.isFeatureEnabled(.clipboardHistory)
         if footerRow.isHidden != hideFooter {
             footerRow.isHidden = hideFooter
-            if hideFooter { dismissClipboardMenu() }
+            if hideFooter { dismissTrackedMenu() }
         }
         guard lastExpandedLayout != layout || lastExpandedCards != cards else { return }
+        dismissTrackedMenu()
         lastExpandedLayout = layout
         lastExpandedCards = cards
 
@@ -1977,6 +2147,7 @@ public final class DynamicIslandContentView: NSView {
         case .calendar: return calendarCard
         case .bookmarks: return bookmarkCard
         case .lanTransfer: return lanTransferCard
+        case .shortcutCommands: return shortcutCard
         }
     }
 
@@ -2186,7 +2357,11 @@ public final class DynamicIslandContentView: NSView {
     public func applyState(_ state: DynamicIslandState, animated: Bool = false) {
         rebuildExpandedLayoutIfNeeded()
         if state != .expanded {
-            dismissClipboardMenu()
+            dismissTrackedMenu()
+            if shelfFolderPath.currentEditor() != nil {
+                window?.makeFirstResponder(nil)
+                window?.resignKey()
+            }
         }
 
         let activeView: NSView
@@ -2404,7 +2579,8 @@ public final class DynamicIslandContentView: NSView {
     }
 
     fileprivate var blocksAutomaticCollapse: Bool {
-        clipboardMenu != nil || containsPointer
+        trackedMenu != nil || containsPointer
+            || (window?.isKeyWindow == true && shelfFolderPath.currentEditor() != nil)
     }
 
     fileprivate var containsPointer: Bool {
@@ -2456,7 +2632,7 @@ public final class DynamicIslandContentView: NSView {
     }
 
     private func scheduleHoverCollapse() {
-        guard clipboardMenu == nil,
+        guard trackedMenu == nil,
               let manager, manager.state == .expanded, !manager.isPinned,
               !manager.isExternalFileDragActive, !manager.isInternalDragInProgress else {
             return
@@ -2585,6 +2761,36 @@ public final class DynamicIslandContentView: NSView {
     }
     @objc private func handlePinTapped(_ sender: Any?) { manager?.togglePin() }
     @objc private func handleOpenMainWindow(_ sender: Any?) { manager?.openMainWindow() }
+    @objc private func openShelfFolder(_ sender: NSTextField) {
+        let path = (sender.stringValue as NSString).expandingTildeInPath
+        guard path.hasPrefix("/") else {
+            showShelfFolderError(sender)
+            return
+        }
+
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue, NSWorkspace.shared.open(url) else {
+            showShelfFolderError(sender)
+            return
+        }
+
+        window?.makeFirstResponder(nil)
+        window?.resignKey()
+        manager?.collapse(force: false)
+    }
+
+    private func showShelfFolderError(_ sender: NSTextField) {
+        let message = L10n.text("island.folderPathInvalid", "无法打开文件夹，请检查路径")
+        NSAccessibility.post(element: sender, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue
+        ])
+        NSSound.beep()
+        sender.selectText(nil)
+    }
+
     @objc private func handleCollapseTapped(_ sender: Any?) { manager?.collapse(force: true) }
     @objc private func handleMuteToggle(_ sender: Any?) { manager?.toggleMute() }
     @objc private func handleVolumeSliderChanged(_ sender: NSSlider) { manager?.setVolume(Float(sender.doubleValue)) }
@@ -2598,13 +2804,13 @@ public final class DynamicIslandContentView: NSView {
     @objc private func handleShareShelfFiles(_ sender: NSView) { manager?.shareDroppedFiles(from: sender) }
     @objc private func handleRemoveSelectedShelfFile(_ sender: Any?) { manager?.removeSelectedDroppedFile() }
     @objc private func handleClearShelf(_ sender: Any?) { manager?.clearDroppedFiles() }
-    fileprivate func dismissClipboardMenu() {
-        clipboardMenu?.cancelTracking()
+    fileprivate func dismissTrackedMenu() {
+        trackedMenu?.cancelTracking()
     }
 
     @objc private func handleShowClipboardHistory(_ sender: NSButton) {
         guard let manager, sender.window != nil,
-              manager.isFeatureEnabled(.clipboardHistory), clipboardMenu == nil else { return }
+              manager.isFeatureEnabled(.clipboardHistory), trackedMenu == nil else { return }
 
         let menu = NSMenu(title: L10n.text("island.clipboardHistory", "剪贴板历史"))
         menu.autoenablesItems = false
@@ -2628,12 +2834,16 @@ public final class DynamicIslandContentView: NSView {
             }
         }
 
+        trackMenu(menu, from: sender)
+    }
+
+    private func trackMenu(_ menu: NSMenu, from sender: NSButton) {
         hoverOutWorkItem?.cancel()
         hoverOutWorkItem = nil
-        clipboardMenu = menu
+        trackedMenu = menu
         let lowerEdge = sender.isFlipped ? sender.bounds.maxY : sender.bounds.minY
         menu.popUp(positioning: nil, at: NSPoint(x: sender.bounds.minX, y: lowerEdge), in: sender)
-        clipboardMenu = nil
+        trackedMenu = nil
 
         if !containsPointer { scheduleHoverCollapse() }
     }
@@ -2695,6 +2905,7 @@ public final class DynamicIslandWindowController {
         panel.isMovable = false
         panel.acceptsMouseMovedEvents = true
         panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
         panel.contentView = contentView
         panel.registerForDraggedTypes([.fileURL])
         self.panel = panel
@@ -2711,7 +2922,7 @@ public final class DynamicIslandWindowController {
 
     public func hideIsland() {
         cancelPendingHoverExpansion()
-        contentView.dismissClipboardMenu()
+        contentView.dismissTrackedMenu()
         panel.orderOut(nil)
     }
 

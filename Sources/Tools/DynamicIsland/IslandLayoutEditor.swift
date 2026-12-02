@@ -74,6 +74,7 @@ private final class LayoutTile: NSView, NSDraggingSource {
         case .calendar: symbol = "calendar"
         case .bookmarks: symbol = "bookmark"
         case .lanTransfer: symbol = "wifi"
+        case .shortcutCommands: symbol = "terminal"
         }
         let glyph = ToolAppearance.icon(symbol, size: 14, tint: ToolAppearance.accent)
         glyph.widthAnchor.constraint(equalToConstant: 18).isActive = true

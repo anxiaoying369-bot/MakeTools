@@ -19,15 +19,17 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.4.0</string>
+	<string>1.5.0</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>MacOSX</string>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>MakeTools 需要打开终端，以执行你点击运行的快捷命令。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>MakeTools 读取系统日历中的日程并显示在应用日历中。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>

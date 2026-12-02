@@ -87,6 +87,9 @@ swiftc \
     "${ROOT_DIR}/Sources/Tools/LANTransfer/LANTransferPage.swift" \
     "${ROOT_DIR}/Sources/Tools/LANTransfer/LANTransferController.swift" \
     "${ROOT_DIR}/Sources/Tools/LANTransfer/LANTransferViewController.swift" \
+    "${ROOT_DIR}/Sources/Tools/ShortcutCommands/ShortcutCommandStore.swift" \
+    "${ROOT_DIR}/Sources/Tools/ShortcutCommands/TerminalCommandRunner.swift" \
+    "${ROOT_DIR}/Sources/Tools/ShortcutCommands/ShortcutCommandsViewController.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdown.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/SystemCalendarStore.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarMonthGrid.swift" \

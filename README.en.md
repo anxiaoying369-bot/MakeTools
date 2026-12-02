@@ -36,7 +36,7 @@ Click the pencil in the expanded panel or open **Appearance and Interaction → 
 | System status | View CPU, memory, and battery status. Enable upload and download speeds independently and add either one to the collapsed bar. |
 | Volume and battery alerts | Adjust or mute audio. See alerts when power is connected or disconnected or the battery runs low. |
 | Focus timer | Choose 5, 15, or 25 minutes. Start, pause, or reset the timer from Dynamic Island. |
-| File shelf | Drop up to nine files anywhere on the visible island. When the panel is collapsed, staged files appear in a draggable row under the pill. Expand the shelf to open files or share them via macOS. |
+| File shelf | Drop up to nine files anywhere on the visible island. When the panel is collapsed, staged files appear in a draggable row under the pill. Expand the shelf to open or share files, or enter a folder path below the shelf and press Return to open it in Finder. |
 | Keep awake | Keep the Mac awake during a presentation or whenever you need the screen to stay on. |
 | Clipboard history | Click the clipboard menu to see the eight most recent text entries. Select one to copy it again in its original format. |
 | Calendar and date countdowns | Select a date to see how many days remain or have passed. Save events using Gregorian or lunar dates. The calendar marks public holidays for the selected country or region, and its card shows upcoming events and holidays. You can also [sync system events and reminders](#sync-calendar-and-reminders). |
@@ -72,6 +72,14 @@ curl --fail-with-body --upload-file "./file.pdf" "<current upload link>"
 ```
 
 Transfers use HTTP over the local network. Share the upload link on trusted networks. If the page does not open, check that both devices are on the same local network and that the Mac firewall allows incoming connections for MakeTools.
+
+### Command shortcuts
+
+Open **Command Shortcuts** in the main window, click **New Command**, then enter a name and a shell command. You can save multiline commands, edit them, or delete them. Click **Run** next to a saved command to execute it in a new macOS Terminal session and see its output there.
+
+Expand Dynamic Island to see the **Command Shortcuts** card. Click the newest shortcut to run it directly, choose **All** to select another command, or click **Manage** to open the shortcuts page.
+
+On the first run, macOS may ask you to let MakeTools control Terminal. If access was denied, you can enable it in **System Settings → Privacy & Security → Automation**.
 
 ### Password book
 

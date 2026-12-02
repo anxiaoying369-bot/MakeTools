@@ -241,10 +241,11 @@ public final class DynamicIslandManager {
         case .calendar: return isFeatureEnabled(.calendarCountdown)
         case .bookmarks: return isFeatureEnabled(.webBookmarks)
         case .lanTransfer: return isFeatureEnabled(.lanTransfer)
+        case .shortcutCommands: return isFeatureEnabled(.shortcutCommands)
         }
     }
 
-    public var onOpenMainWindow: (() -> Void)?
+    var onOpenMainWindow: ((String?) -> Void)?
 
     private let metricsReader = SystemMetricsReader()
     private var featureStates: [DynamicIslandFeature: Bool] = [:]
@@ -917,8 +918,8 @@ public final class DynamicIslandManager {
         notifyUpdated()
     }
 
-    public func openMainWindow() {
-        onOpenMainWindow?()
+    func openMainWindow(toolID: String? = nil) {
+        onOpenMainWindow?(toolID)
     }
 
     // MARK: - 1s Ticker & Smart Alerts
