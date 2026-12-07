@@ -228,11 +228,12 @@ struct DynamicIslandTests {
     private static func testCustomExpandedLayout() {
         let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let order = IslandExpandedCard.restoredOrder(from: ["shelf", "shelf", "unknown", "focus"])
-        check(order == [.shelf, .focus, .performance, .audio, .calendar, .bookmarks, .lanTransfer, .shortcutCommands],
+        check(order == [.shelf, .focus, .performance, .audio, .serverConnections, .calendar, .bookmarks, .lanTransfer, .shortcutCommands],
               "Saved layouts should keep unique cards and append new cards")
         check(IslandExpandedCard.restoredOrder(from: []) == IslandExpandedCard.allCases,
               "An existing installation should keep the default order")
-        check(IslandExpandedLayout.grid.gridRows(for: order) == [[.shelf, .focus], [.performance, .audio], [.calendar, .bookmarks], [.lanTransfer, .shortcutCommands]],
+        check(IslandExpandedLayout.grid.gridRows(for: order) == [[.shelf, .focus], [.performance, .audio], [.serverConnections, .calendar],
+                                                              [.bookmarks, .lanTransfer], [.shortcutCommands]],
               "Grid fills rows from left to right according to the saved order")
         check(IslandExpandedLayout.grid.gridRows(for: [.audio, .shelf, .focus]) == [[.audio, .shelf], [.focus]],
               "A grid with an odd number of active cards should include a final single-card row")
@@ -269,6 +270,26 @@ struct DynamicIslandTests {
             expandedCardCount: 3, hasFileShelf: false, showFooter: false, expandedLayout: .grid
         )
         check(gridWithoutShelf.pillSize.height == 276, "The grid should fit two compact rows when the shelf is off")
+
+        for layout in IslandExpandedLayout.allCases {
+            let full = IslandGeometry.compute(
+                screenFrame: screen, safeAreaTop: 0, notchWidth: nil, style: .auto, state: .expanded,
+                expandedCardCount: 9, expandedLayout: layout
+            )
+            let moreCards = IslandGeometry.compute(
+                screenFrame: screen, safeAreaTop: 0, notchWidth: nil, style: .auto, state: .expanded,
+                expandedCardCount: 30, expandedLayout: layout
+            )
+            check(full.pillSize.height == moreCards.pillSize.height && full.pillSize.height <= 438,
+                  "Adding tools must grow only the scrollable content in the \(layout) layout")
+        }
+        let shortScreen = NSRect(x: 0, y: 80, width: 1024, height: 360)
+        let bounded = IslandGeometry.compute(
+            screenFrame: shortScreen, safeAreaTop: 0, notchWidth: nil, style: .floatingPill, state: .expanded,
+            expandedCardCount: 12, expandedLayout: .grid, floatingTopInset: 26, expandedBottomInset: 40
+        )
+        check(bounded.panelFrame.minY >= shortScreen.minY + 40 && bounded.panelFrame.maxY <= shortScreen.maxY - 26,
+              "The expanded window must respect the menu bar and bottom inset on short screens")
     }
 
     private static func testCalendarCountdown() {
@@ -438,7 +459,7 @@ struct DynamicIslandTests {
         check(countdown.map(\.holiday.name) == ["国庆节", "元旦"] && countdown.first?.days == 0,
               "Holiday countdown should group the break and ignore makeup workdays")
         check(IslandExpandedCard.moving(.calendar, onto: .audio, in: IslandExpandedCard.allCases)
-                == [.performance, .calendar, .audio, .focus, .shelf, .bookmarks, .lanTransfer, .shortcutCommands],
+                == [.performance, .calendar, .audio, .focus, .serverConnections, .shelf, .bookmarks, .lanTransfer, .shortcutCommands],
               "Dragging a card earlier should preserve the relative order of other cards")
         check(IslandExpandedCard.moving(.performance, onto: .focus, in: [.performance, .audio, .focus, .calendar])
                 == [.audio, .focus, .performance, .calendar],

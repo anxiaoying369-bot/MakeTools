@@ -242,6 +242,7 @@ public final class DynamicIslandManager {
         case .bookmarks: return isFeatureEnabled(.webBookmarks)
         case .lanTransfer: return isFeatureEnabled(.lanTransfer)
         case .shortcutCommands: return isFeatureEnabled(.shortcutCommands)
+        case .serverConnections: return isFeatureEnabled(.serverConnections)
         }
     }
 

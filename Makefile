@@ -8,6 +8,7 @@ INSTALL_TEST_BIN := $(ROOT_DIR)/build/InstallationTests
 LOCALIZATION_TEST_BIN := $(ROOT_DIR)/build/LocalizationTests
 LAN_TEST_BIN := $(ROOT_DIR)/build/LANTransferTests
 SHORTCUT_TEST_BIN := $(ROOT_DIR)/build/ShortcutCommandsTests
+KNOWN_HOSTS_TEST_BIN := $(ROOT_DIR)/build/KnownHostsTests
 
 .PHONY: build test run dmg package install preview-demo clean
 
@@ -62,6 +63,11 @@ test:
 		Tests/ShortcutCommandsTests.swift \
 		-o $(SHORTCUT_TEST_BIN)
 	@$(SHORTCUT_TEST_BIN)
+	@swiftc -target $(TARGET) -sdk "$(SDK_PATH)" -parse-as-library \
+		Sources/Tools/ServerConnections/KnownHostsStore.swift \
+		Tests/KnownHostsTests.swift \
+		-o $(KNOWN_HOSTS_TEST_BIN)
+	@$(KNOWN_HOSTS_TEST_BIN)
 
 run: build
 	@open build/MakeTools.app

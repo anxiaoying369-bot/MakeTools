@@ -22,6 +22,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
     case webBookmarks
     case lanTransfer
     case shortcutCommands
+    case serverConnections
 
     public var title: String {
         switch self {
@@ -38,6 +39,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .webBookmarks: return L10n.text("island.webBookmarks", "网络书签")
         case .lanTransfer: return L10n.text("island.localNetworkTransferCard", "局域网传输卡片")
         case .shortcutCommands: return L10n.text("shortcutCommands.title", "快捷命令")
+        case .serverConnections: return L10n.text("serverConnections.title", "连接服务器")
         }
     }
 
@@ -56,6 +58,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .webBookmarks: return L10n.text("island.saveFrequentlyUsedWebsitesAndOpenThem", "保存常用网页并用默认浏览器打开")
         case .lanTransfer: return L10n.text("island.startReceivingFilesShowAQrCode", "在展开面板开启接收、查看二维码或复制上传链接")
         case .shortcutCommands: return L10n.text("shortcutCommands.subtitle", "在终端运行已保存的命令")
+        case .serverConnections: return L10n.text("serverConnections.islandSubtitle", "从展开面板打开 SSH 连接")
         }
     }
 
@@ -74,6 +77,7 @@ public enum DynamicIslandFeature: String, CaseIterable {
         case .webBookmarks: return "bookmark"
         case .lanTransfer: return "wifi"
         case .shortcutCommands: return "terminal"
+        case .serverConnections: return "server.rack"
         }
     }
 
@@ -145,6 +149,7 @@ public enum IslandExpandedLayout: String, CaseIterable {
     static let minimumCompactHeight: CGFloat = 72
     static let cardHeight: CGFloat = 106
     static let shelfHeight: CGFloat = 230
+    static let maximumViewportHeight: CGFloat = 352
 
     func bodySize(cardCount: Int, hasShelf: Bool) -> NSSize {
         guard cardCount > 0 else { return NSSize(width: 360, height: 0) }
@@ -178,6 +183,7 @@ enum IslandExpandedCard: String, CaseIterable {
     case performance
     case audio
     case focus
+    case serverConnections
     case shelf
     case calendar
     case bookmarks
@@ -194,6 +200,7 @@ enum IslandExpandedCard: String, CaseIterable {
         case .bookmarks: return L10n.text("island.webBookmarks", "网络书签")
         case .lanTransfer: return L10n.text("lanTransfer.title", "局域网传输")
         case .shortcutCommands: return L10n.text("shortcutCommands.title", "快捷命令")
+        case .serverConnections: return L10n.text("serverConnections.title", "连接服务器")
         }
     }
 
@@ -563,6 +570,7 @@ public struct IslandGeometry: Equatable {
         collapsedDesiredWidth: CGFloat? = nil,
         expandedLayout: IslandExpandedLayout = .shelfRight,
         floatingTopInset: CGFloat = 0,
+        expandedBottomInset: CGFloat = 0,
         collapsedFileCount: Int = 0
     ) -> IslandGeometry {
         let attached = (style != .floatingPill)
@@ -597,7 +605,10 @@ public struct IslandGeometry: Equatable {
             let bodySize = expandedLayout.bodySize(cardCount: expandedCardCount, hasShelf: hasFileShelf)
             pillWidth = bodySize.width
             let footerHeight: CGFloat = showFooter ? 30 : 0
-            pillHeight = 12 + 24 + (bodySize.height > 0 ? 8 + bodySize.height : 0) + footerHeight + 12
+            let chromeHeight = 12 + 24 + (bodySize.height > 0 ? 8.0 : 0) + footerHeight + 12
+            let availableHeight = max(0, panelTop - screenFrame.minY - expandedBottomInset - padTop - padBottom - chromeHeight)
+            let viewportHeight = min(bodySize.height, IslandExpandedLayout.maximumViewportHeight, availableHeight)
+            pillHeight = chromeHeight + viewportHeight
         }
 
         pillWidth = min(pillWidth, max(160, screenFrame.width - 48))

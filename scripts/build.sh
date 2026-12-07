@@ -90,6 +90,8 @@ swiftc \
     "${ROOT_DIR}/Sources/Tools/ShortcutCommands/ShortcutCommandStore.swift" \
     "${ROOT_DIR}/Sources/Tools/ShortcutCommands/TerminalCommandRunner.swift" \
     "${ROOT_DIR}/Sources/Tools/ShortcutCommands/ShortcutCommandsViewController.swift" \
+    "${ROOT_DIR}/Sources/Tools/ServerConnections/KnownHostsStore.swift" \
+    "${ROOT_DIR}/Sources/Tools/ServerConnections/ServerConnectionsViewController.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdown.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/SystemCalendarStore.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarMonthGrid.swift" \
@@ -100,6 +102,7 @@ swiftc \
     "${ROOT_DIR}/Sources/Tools/ExtensionsOverview/ExtensionsOverviewViewController.swift" \
     "${ROOT_DIR}/Sources/Tools/Installation/InstallationSupport.swift" \
     "${ROOT_DIR}/Sources/App/MainWindowController.swift" \
+    "${ROOT_DIR}/Sources/App/LaunchSplash.swift" \
     "${ROOT_DIR}/Sources/App/LanguageSettingsWindow.swift" \
     "${ROOT_DIR}/Sources/App/AppDelegate.swift" \
     "${ROOT_DIR}/Sources/App/main.swift" \

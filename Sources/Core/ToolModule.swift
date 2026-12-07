@@ -17,6 +17,7 @@ public enum ToolRegistry {
             DynamicIslandTool(),
             LANTransferTool(),
             ShortcutCommandsTool(),
+            ServerConnectionsTool(),
             ExtensionsOverviewTool()
         ]
     }

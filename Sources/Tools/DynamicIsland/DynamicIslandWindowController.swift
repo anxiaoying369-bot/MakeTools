@@ -107,6 +107,10 @@ private final class IslandCardView: NSView {
     }
 }
 
+private final class IslandToolsDocument: NSView {
+    override var isFlipped: Bool { true }
+}
+
 /// Thin 4pt capsule progress meter for CPU and memory utilization.
 private final class IslandProgressBar: NSView {
     var progress: Double = 0 {
@@ -701,9 +705,9 @@ private final class ShelfGridCellView: ShelfFileDragView {
         layer?.masksToBounds = true
         layer?.cornerRadius = 9
         if fileURL == nil {
-            layer?.backgroundColor = IslandColors.control.cgColor
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.045).cgColor
             layer?.borderWidth = 0.75
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.05).cgColor
+            layer?.borderColor = NSColor(white: 1.0, alpha: 0.10).cgColor
         } else if isSelectedSlot {
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
             layer?.borderWidth = 1.4
@@ -840,8 +844,16 @@ public final class DynamicIslandContentView: NSView {
     private let hudBar = NSStackView()
     private var hudTopConstraint: NSLayoutConstraint?
     private let expandedContainer = NSStackView()
+    private let expandedBody = NSStackView()
+    private let expandedScroll = NSScrollView()
+    private let expandedDocument = IslandToolsDocument()
     private let bentoHost = NSStackView()
     private let footerRow = NSStackView()
+    private let footerDivider = NSView()
+    private let toolNavigator = IslandChipButton(
+        title: L10n.text("island.toolsMenu", "工具 ▾"), fontSize: 10, horizontalPadding: 9, height: 20,
+        target: nil, action: nil
+    )
 
     // Collapsed subviews
     private let collapsedDot = NSView()
@@ -935,6 +947,21 @@ public final class DynamicIslandContentView: NSView {
     private weak var shortcutMenuButton: IslandChipButton?
     private weak var shortcutSettings: IslandChipButton?
 
+    private var serverConnectionsCard = IslandCardView()
+    private let knownHosts = KnownHostsStore()
+    private let sshNoteStore = SSHHostNoteStore()
+    private var knownHostsObserver: NSObjectProtocol?
+    private var sshNotesObserver: NSObjectProtocol?
+    private var sshDestinations: [KnownHostsStore.Destination] = []
+    private var sshNotes: [String: String] = [:]
+    private var knownHostsReadFailed = false
+    private var sshIsSending = false
+    private var sshFailure: TerminalCommandRunner.Failure?
+    private let sshStatus = NSTextField(labelWithString: "")
+    private weak var sshConnect: IslandChipButton?
+    private weak var sshMenu: IslandChipButton?
+    private weak var sshSettings: IslandChipButton?
+
     private var lanTransferCard = IslandCardView()
     private let lanTransfer = LANTransferController.shared
     private var lanTransferObserver: NSObjectProtocol?
@@ -999,6 +1026,20 @@ public final class DynamicIslandContentView: NSView {
             forName: ShortcutCommandStore.didChange, object: shortcutStore.defaults, queue: .main
         ) { [weak self] _ in self?.reloadShortcutCommands() }
         reloadShortcutCommands()
+        knownHostsObserver = NotificationCenter.default.addObserver(
+            forName: KnownHostsStore.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.displayedState == .expanded,
+                  self.lastExpandedCards.contains(.serverConnections) else { return }
+            self.reloadServerConnections()
+        }
+        sshNotesObserver = NotificationCenter.default.addObserver(
+            forName: SSHHostNoteStore.didChange, object: sshNoteStore.defaults, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.displayedState == .expanded,
+                  self.lastExpandedCards.contains(.serverConnections) else { return }
+            self.reloadServerConnections()
+        }
         appearanceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -1016,6 +1057,8 @@ public final class DynamicIslandContentView: NSView {
     deinit {
         if let lanTransferObserver { NotificationCenter.default.removeObserver(lanTransferObserver) }
         if let shortcutObserver { NotificationCenter.default.removeObserver(shortcutObserver) }
+        if let knownHostsObserver { NotificationCenter.default.removeObserver(knownHostsObserver) }
+        if let sshNotesObserver { NotificationCenter.default.removeObserver(sshNotesObserver) }
         if let appearanceObserver { NSWorkspace.shared.notificationCenter.removeObserver(appearanceObserver) }
         lanTransferLinkWindow?.close()
     }
@@ -1283,6 +1326,10 @@ public final class DynamicIslandContentView: NSView {
         headerRow.addArrangedSubview(expandedBatteryIcon)
         headerRow.addArrangedSubview(expandedBatteryLabel)
         headerRow.addArrangedSubview(headerSpacer)
+        toolNavigator.target = self
+        toolNavigator.action = #selector(showToolNavigator(_:))
+        toolNavigator.setAccessibilityLabel(L10n.text("island.openToolsMenu", "跳转到工具卡片"))
+        headerRow.addArrangedSubview(toolNavigator)
         headerRow.addArrangedSubview(pinButton)
         headerRow.addArrangedSubview(passwordBookButton)
         editLayoutButton.target = self
@@ -1291,12 +1338,37 @@ public final class DynamicIslandContentView: NSView {
         headerRow.addArrangedSubview(openAppBtn)
         headerRow.addArrangedSubview(collapseBtn)
 
-        // Adaptive Bento host
-        bentoHost.orientation = .horizontal
-        bentoHost.alignment = .top
-        bentoHost.distribution = .fillEqually
-        bentoHost.spacing = IslandExpandedLayout.spacing
+        expandedBody.orientation = .horizontal
+        expandedBody.alignment = .top
+        expandedBody.spacing = IslandExpandedLayout.spacing
+        expandedBody.distribution = .fillEqually
+        expandedBody.translatesAutoresizingMaskIntoConstraints = false
+        expandedScroll.drawsBackground = false
+        expandedScroll.hasVerticalScroller = true
+        expandedScroll.autohidesScrollers = true
+        expandedScroll.scrollerStyle = .overlay
+        expandedScroll.scrollerKnobStyle = .light
+        expandedScroll.verticalScrollElasticity = .none
+        expandedScroll.setAccessibilityLabel(L10n.text("island.toolsArea", "工具卡片"))
+        expandedScroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        expandedScroll.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        expandedScroll.translatesAutoresizingMaskIntoConstraints = false
+        expandedDocument.translatesAutoresizingMaskIntoConstraints = false
+        expandedScroll.documentView = expandedDocument
+        bentoHost.orientation = .vertical
+        bentoHost.alignment = .leading
         bentoHost.translatesAutoresizingMaskIntoConstraints = false
+        expandedDocument.addSubview(bentoHost)
+
+        NSLayoutConstraint.activate([
+            expandedDocument.topAnchor.constraint(equalTo: expandedScroll.contentView.topAnchor),
+            expandedDocument.leadingAnchor.constraint(equalTo: expandedScroll.contentView.leadingAnchor),
+            expandedDocument.widthAnchor.constraint(equalTo: expandedScroll.contentView.widthAnchor),
+            bentoHost.topAnchor.constraint(equalTo: expandedDocument.topAnchor),
+            bentoHost.leadingAnchor.constraint(equalTo: expandedDocument.leadingAnchor),
+            bentoHost.trailingAnchor.constraint(equalTo: expandedDocument.trailingAnchor),
+            bentoHost.bottomAnchor.constraint(equalTo: expandedDocument.bottomAnchor)
+        ])
 
         systemCard = buildSystemCard()
         audioCard = buildAudioAndKeepAwakeCard()
@@ -1304,6 +1376,7 @@ public final class DynamicIslandContentView: NSView {
         calendarCard = buildCalendarCard()
         lanTransferCard = buildLANTransferCard()
         shortcutCard = buildShortcutCommandsCard()
+        serverConnectionsCard = buildServerConnectionsCard()
         bookmarkCard = buildBookmarkCard()
         webBookmarks = (try? webBookmarkStore.load()) ?? []
         refreshBookmarkCard()
@@ -1337,7 +1410,6 @@ public final class DynamicIslandContentView: NSView {
         let prevClipBtn = IslandChipButton(title: "‹", fontSize: 11, horizontalPadding: 8, height: 19, target: self, action: #selector(handlePrevClipboard(_:)))
         let nextClipBtn = IslandChipButton(title: "›", fontSize: 11, horizontalPadding: 8, height: 19, target: self, action: #selector(handleNextClipboard(_:)))
         let copyClipBtn = IslandChipButton(title: L10n.text("island.copy", "复制"), fontSize: 10, horizontalPadding: 9, height: 19, target: self, action: #selector(handleCopyClipboard(_:)))
-        let demoHudBtn = IslandChipButton(title: L10n.text("island.demo", "演示"), fontSize: 10, horizontalPadding: 9, height: 19, target: self, action: #selector(handleDemoHUD(_:)))
 
         footerRow.addArrangedSubview(historyButton)
         footerRow.addArrangedSubview(clipboardIndexLabel)
@@ -1346,18 +1418,32 @@ public final class DynamicIslandContentView: NSView {
         footerRow.addArrangedSubview(prevClipBtn)
         footerRow.addArrangedSubview(nextClipBtn)
         footerRow.addArrangedSubview(copyClipBtn)
-        footerRow.addArrangedSubview(demoHudBtn)
 
         expandedContainer.addArrangedSubview(headerRow)
-        expandedContainer.addArrangedSubview(bentoHost)
+        expandedContainer.addArrangedSubview(expandedBody)
         expandedContainer.addArrangedSubview(footerRow)
 
+        let headerDivider = NSView()
+        for divider in [headerDivider, footerDivider] {
+            divider.wantsLayer = true
+            divider.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+            divider.translatesAutoresizingMaskIntoConstraints = false
+            expandedContainer.addSubview(divider)
+        }
         NSLayoutConstraint.activate([
             headerRow.widthAnchor.constraint(equalTo: expandedContainer.widthAnchor, constant: -32),
             headerRow.heightAnchor.constraint(equalToConstant: 24),
-            bentoHost.widthAnchor.constraint(equalTo: expandedContainer.widthAnchor, constant: -32),
+            expandedBody.widthAnchor.constraint(equalTo: expandedContainer.widthAnchor, constant: -32),
             footerRow.widthAnchor.constraint(equalTo: expandedContainer.widthAnchor, constant: -32),
-            footerRow.heightAnchor.constraint(equalToConstant: 22)
+            footerRow.heightAnchor.constraint(equalToConstant: 22),
+            headerDivider.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 3),
+            headerDivider.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
+            headerDivider.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
+            headerDivider.heightAnchor.constraint(equalToConstant: 0.5),
+            footerDivider.bottomAnchor.constraint(equalTo: footerRow.topAnchor, constant: -3),
+            footerDivider.leadingAnchor.constraint(equalTo: footerRow.leadingAnchor),
+            footerDivider.trailingAnchor.constraint(equalTo: footerRow.trailingAnchor),
+            footerDivider.heightAnchor.constraint(equalToConstant: 0.5)
         ])
 
         rebuildExpandedLayoutIfNeeded()
@@ -1728,17 +1814,9 @@ public final class DynamicIslandContentView: NSView {
     }
 
     private func buildShortcutCommandsCard() -> IslandCardView {
-        let card = IslandCardView()
         let manage = IslandChipButton(title: L10n.text("shortcutCommands.manage", "管理"), fontSize: 10,
                                      horizontalPadding: 9, height: 17, target: self, action: #selector(manageShortcutCommands))
         manage.setAccessibilityLabel(L10n.text("shortcutCommands.manageNamed", "管理快捷命令"))
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
-        let header = NSStackView(views: [
-            makeCardHeader(symbolName: "terminal", title: L10n.text("shortcutCommands.title", "快捷命令")), spacer, manage
-        ])
-        header.alignment = .centerY
-        header.spacing = 5
 
         let run = IslandChipButton(title: "", fontSize: 10, horizontalPadding: 9, height: 17,
                                   target: self, action: #selector(runNewestShortcut))
@@ -1748,18 +1826,31 @@ public final class DynamicIslandContentView: NSView {
                                   horizontalPadding: 9, height: 17, target: self, action: #selector(showShortcutMenu(_:)))
         all.setAccessibilityLabel(L10n.text("shortcutCommands.all", "全部快捷命令"))
         let settings = IslandChipButton(title: L10n.text("shortcutCommands.openSettings", "打开系统设置"), fontSize: 10,
-                                       horizontalPadding: 9, height: 17, target: self, action: #selector(openShortcutAutomationSettings))
+                                       horizontalPadding: 9, height: 17, target: self, action: #selector(openTerminalAutomationSettings))
         shortcutRun = run
         shortcutMenuButton = all
         shortcutSettings = settings
-        let actions = NSStackView(views: [run, all, settings])
+        return makeTerminalCard(
+            heading: makeCardHeader(symbolName: "terminal", title: L10n.text("shortcutCommands.title", "快捷命令")),
+            manage: manage, buttons: [run, all, settings], status: shortcutStatus
+        )
+    }
+
+    private func makeTerminalCard(heading: NSView, manage: NSButton, buttons: [NSButton], status: NSTextField) -> IslandCardView {
+        let card = IslandCardView()
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
+        let header = NSStackView(views: [heading, spacer, manage])
+        header.alignment = .centerY
+        header.spacing = 5
+        let actions = NSStackView(views: buttons)
         actions.alignment = .centerY
         actions.spacing = 5
 
-        shortcutStatus.font = .systemFont(ofSize: 10.5, weight: .medium)
-        shortcutStatus.lineBreakMode = .byTruncatingTail
-        shortcutStatus.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = NSStackView(views: [header, actions, shortcutStatus])
+        status.font = .systemFont(ofSize: 10.5, weight: .medium)
+        status.lineBreakMode = .byTruncatingTail
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView(views: [header, actions, status])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 4
@@ -1772,7 +1863,7 @@ public final class DynamicIslandContentView: NSView {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: card.bottomAnchor, constant: -6),
             header.widthAnchor.constraint(equalTo: stack.widthAnchor),
             actions.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
-            shortcutStatus.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            status.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
         return card
     }
@@ -1821,7 +1912,7 @@ public final class DynamicIslandContentView: NSView {
         manager?.openMainWindow(toolID: ShortcutCommandsTool.toolID)
     }
 
-    @objc private func openShortcutAutomationSettings() {
+    @objc private func openTerminalAutomationSettings() {
         TerminalCommandRunner.openAutomationSettings()
     }
 
@@ -1860,6 +1951,124 @@ public final class DynamicIslandContentView: NSView {
                 try await TerminalCommandRunner.run(shortcut.command)
             } catch {
                 self?.shortcutFailure = error as? TerminalCommandRunner.Failure ?? .deliveryFailed
+            }
+        }
+    }
+
+    private func buildServerConnectionsCard() -> IslandCardView {
+        let manage = IslandChipButton(title: L10n.text("serverConnections.manage", "管理"), fontSize: 10,
+                                      horizontalPadding: 9, height: 17, target: self, action: #selector(manageServerConnections))
+        manage.setAccessibilityLabel(L10n.text("serverConnections.manageNamed", "管理 SSH 主机记录"))
+
+        let connect = IslandChipButton(title: "", fontSize: 11, horizontalPadding: 11, height: 23,
+                                       target: self, action: #selector(connectToFirstServer))
+        connect.textColor = IslandColors.accent
+        connect.normalBackground = IslandColors.accent.withAlphaComponent(0.18)
+        connect.cell?.lineBreakMode = .byTruncatingMiddle
+        connect.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let all = IslandChipButton(title: L10n.text("serverConnections.hostMenu", "全部 ▾"), fontSize: 10,
+                                   horizontalPadding: 9, height: 17, target: self, action: #selector(showServerMenu(_:)))
+        all.setAccessibilityLabel(L10n.text("serverConnections.all", "全部 SSH 主机"))
+        let settings = IslandChipButton(title: L10n.text("shortcutCommands.openSettings", "打开系统设置"), fontSize: 10,
+                                        horizontalPadding: 9, height: 17, target: self,
+                                        action: #selector(openTerminalAutomationSettings))
+        sshConnect = connect
+        sshMenu = all
+        sshSettings = settings
+        let card = makeTerminalCard(
+            heading: makeCardHeader(symbolName: "server.rack", title: L10n.text("serverConnections.title", "连接服务器")),
+            manage: manage, buttons: [connect, all, settings], status: sshStatus
+        )
+        refreshServerConnectionsCard()
+        return card
+    }
+
+    private func reloadServerConnections() {
+        sshNotes = sshNoteStore.load()
+        do {
+            let destinations = try knownHosts.load().destinations
+            sshDestinations = destinations.filter { sshNotes[$0.title] != nil }
+                + destinations.filter { sshNotes[$0.title] == nil }
+            knownHostsReadFailed = false
+        } catch {
+            sshDestinations = []
+            knownHostsReadFailed = true
+        }
+        refreshServerConnectionsCard()
+    }
+
+    private func refreshServerConnectionsCard() {
+        let address = sshDestinations.first?.title ?? ""
+        let name = sshNotes[address] ?? address
+        sshConnect?.title = name
+        sshConnect?.toolTip = name == address ? address : "\(name) (\(address))"
+        sshConnect?.setAccessibilityLabel(L10n.text("serverConnections.connectNamed", "通过 SSH 连接 {host}", ["host": name]))
+        sshConnect?.isHidden = sshDestinations.isEmpty
+        sshConnect?.isEnabled = !sshIsSending
+        sshMenu?.isHidden = sshDestinations.count < 2
+        sshMenu?.isEnabled = !sshIsSending
+        sshSettings?.isHidden = sshFailure != .automationDenied
+
+        let message: String
+        if sshIsSending {
+            message = L10n.text("serverConnections.opening", "正在打开终端…")
+        } else if let sshFailure {
+            message = sshFailure.message
+        } else if knownHostsReadFailed {
+            message = L10n.text("serverConnections.loadFailed", "无法读取 ~/.ssh/known_hosts。")
+        } else if sshDestinations.isEmpty {
+            message = L10n.text("serverConnections.noDestinations", "暂无可直接连接的 SSH 主机")
+        } else {
+            message = ""
+        }
+        sshStatus.stringValue = message
+        sshStatus.toolTip = message
+        sshStatus.textColor = sshFailure != nil || knownHostsReadFailed ? .systemOrange : .lightGray
+        sshStatus.isHidden = message.isEmpty
+    }
+
+    @objc private func manageServerConnections() {
+        manager?.openMainWindow(toolID: ServerConnectionsTool.toolID)
+    }
+
+    @objc private func connectToFirstServer() {
+        if let destination = sshDestinations.first { connectToServer(destination) }
+    }
+
+    @objc private func showServerMenu(_ sender: NSButton) {
+        guard !sshIsSending, trackedMenu == nil, sender.window != nil else { return }
+        let menu = NSMenu()
+        for destination in sshDestinations {
+            let note = sshNotes[destination.title]
+            let item = NSMenuItem(title: note ?? destination.title, action: #selector(connectToSelectedServer(_:)), keyEquivalent: "")
+            if #available(macOS 14.4, *), note != nil { item.subtitle = destination.title }
+            item.toolTip = destination.title
+            item.target = self
+            item.representedObject = destination
+            menu.addItem(item)
+        }
+        trackMenu(menu, from: sender)
+    }
+
+    @objc private func connectToSelectedServer(_ sender: NSMenuItem) {
+        guard let destination = sender.representedObject as? KnownHostsStore.Destination else { return }
+        connectToServer(destination)
+    }
+
+    private func connectToServer(_ destination: KnownHostsStore.Destination) {
+        guard !sshIsSending else { return }
+        sshIsSending = true
+        sshFailure = nil
+        refreshServerConnectionsCard()
+        Task { @MainActor [weak self] in
+            defer {
+                self?.sshIsSending = false
+                self?.refreshServerConnectionsCard()
+            }
+            do {
+                try await TerminalCommandRunner.run(destination.command)
+            } catch {
+                self?.sshFailure = error as? TerminalCommandRunner.Failure ?? .deliveryFailed
             }
         }
     }
@@ -2017,8 +2226,10 @@ public final class DynamicIslandContentView: NSView {
         }
 
         let folderPlaceholder = L10n.text("island.quickOpenFolder", "快速打开文件夹 · 输入路径后按回车")
-        shelfFolderPath.placeholderString = folderPlaceholder
+        shelfFolderPath.placeholderString = L10n.text("island.folderPath", "输入文件夹路径…")
+        shelfFolderPath.toolTip = folderPlaceholder
         shelfFolderPath.setAccessibilityLabel(folderPlaceholder)
+        shelfFolderPath.appearance = NSAppearance(named: .darkAqua)
         shelfFolderPath.font = .systemFont(ofSize: 11)
         shelfFolderPath.controlSize = .small
         shelfFolderPath.isEditable = true
@@ -2064,6 +2275,7 @@ public final class DynamicIslandContentView: NSView {
         let hideFooter = !manager.isFeatureEnabled(.clipboardHistory)
         if footerRow.isHidden != hideFooter {
             footerRow.isHidden = hideFooter
+            footerDivider.isHidden = hideFooter
             if hideFooter { dismissTrackedMenu() }
         }
         guard lastExpandedLayout != layout || lastExpandedCards != cards else { return }
@@ -2073,7 +2285,7 @@ public final class DynamicIslandContentView: NSView {
 
         NSLayoutConstraint.deactivate(bentoConstraints)
         bentoConstraints.removeAll()
-        for stack in [bentoHost] + bentoStacks {
+        for stack in [expandedBody, bentoHost] + bentoStacks {
             for view in stack.arrangedSubviews {
                 stack.removeArrangedSubview(view)
                 view.removeFromSuperview()
@@ -2081,20 +2293,39 @@ public final class DynamicIslandContentView: NSView {
         }
         bentoStacks.removeAll()
 
-        bentoHost.isHidden = cards.isEmpty
+        expandedBody.isHidden = cards.isEmpty
+        toolNavigator.isHidden = true
         guard !cards.isEmpty else { return }
 
         let hasShelf = cards.contains(.shelf)
         let compactCards = cards.filter { $0 != .shelf }
         let metrics = IslandExpandedLayout.self
-        bentoHost.distribution = .fillEqually
-
-        if layout.usesGrid(cardCount: cards.count, hasShelf: hasShelf) {
-            bentoHost.orientation = .vertical
-            bentoHost.alignment = .leading
+        let shelfAlongsideTools = layout != .grid && hasShelf && !compactCards.isEmpty
+        toolNavigator.isHidden = (shelfAlongsideTools ? compactCards : cards).count < 2
+        shelfCard.translatesAutoresizingMaskIntoConstraints = false
+        if shelfAlongsideTools && layout == .shelfLeft { expandedBody.addArrangedSubview(shelfCard) }
+        expandedBody.addArrangedSubview(expandedScroll)
+        bentoConstraints.append(expandedScroll.heightAnchor.constraint(equalTo: expandedBody.heightAnchor))
+        if shelfAlongsideTools {
+            if layout == .shelfRight { expandedBody.addArrangedSubview(shelfCard) }
+            bentoConstraints.append(shelfCard.heightAnchor.constraint(equalTo: expandedBody.heightAnchor))
+            bentoHost.distribution = .fillEqually
+            bentoHost.spacing = metrics.compactSpacing
+            let contentHeight = layout.bodySize(cardCount: cards.count, hasShelf: true).height
+            bentoConstraints.append(bentoHost.heightAnchor.constraint(equalToConstant: contentHeight))
+            for card in compactCards {
+                addCard(card, to: bentoHost)
+            }
+        } else {
             bentoHost.distribution = .fill
+            bentoHost.spacing = metrics.spacing
             for rowCards in layout.gridRows(for: cards) {
-                let row = makeBentoStack(orientation: .horizontal, alignment: .top, spacing: metrics.spacing)
+                let row = NSStackView()
+                row.alignment = .top
+                row.distribution = .fillEqually
+                row.spacing = metrics.spacing
+                row.translatesAutoresizingMaskIntoConstraints = false
+                bentoStacks.append(row)
                 bentoHost.addArrangedSubview(row)
                 bentoConstraints.append(row.widthAnchor.constraint(equalTo: bentoHost.widthAnchor))
                 for card in rowCards {
@@ -2103,39 +2334,34 @@ public final class DynamicIslandContentView: NSView {
                 let height = rowCards.contains(.shelf) ? metrics.shelfHeight : metrics.cardHeight
                 bentoConstraints.append(row.heightAnchor.constraint(equalToConstant: height))
             }
-        } else {
-            bentoHost.orientation = .horizontal
-            bentoHost.alignment = .top
-            if hasShelf && !compactCards.isEmpty {
-                let column = makeBentoStack(orientation: .vertical, alignment: .leading, spacing: metrics.compactSpacing)
-                let height = layout.bodySize(cardCount: cards.count, hasShelf: true).height
-                for card in compactCards {
-                    addCard(card, to: column)
-                }
-                bentoConstraints.append(column.heightAnchor.constraint(equalToConstant: height))
-                if layout == .shelfRight { bentoHost.addArrangedSubview(column) }
-                addCard(.shelf, to: bentoHost, height: height)
-                if layout == .shelfLeft { bentoHost.addArrangedSubview(column) }
-            } else {
-                for card in cards {
-                    addCard(card, to: bentoHost, height: card == .shelf ? metrics.shelfHeight : metrics.cardHeight)
-                }
-            }
         }
         NSLayoutConstraint.activate(bentoConstraints)
+        expandedScroll.contentView.scroll(to: .zero)
+        expandedScroll.reflectScrolledClipView(expandedScroll.contentView)
     }
 
-    private func makeBentoStack(
-        orientation: NSUserInterfaceLayoutOrientation, alignment: NSLayoutConstraint.Attribute, spacing: CGFloat
-    ) -> NSStackView {
-        let stack = NSStackView()
-        stack.orientation = orientation
-        stack.alignment = alignment
-        stack.distribution = .fillEqually
-        stack.spacing = spacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        bentoStacks.append(stack)
-        return stack
+    @objc private func showToolNavigator(_ sender: NSButton) {
+        guard trackedMenu == nil, sender.window != nil else { return }
+        let menu = NSMenu()
+        for card in lastExpandedCards where cardView(for: card).isDescendant(of: bentoHost) {
+            let item = NSMenuItem(title: card.title, action: #selector(revealTool(_:)), keyEquivalent: "")
+            item.representedObject = card.rawValue
+            item.target = self
+            menu.addItem(item)
+        }
+        trackMenu(menu, from: sender)
+    }
+
+    @objc private func revealTool(_ sender: NSMenuItem) {
+        guard let identifier = sender.representedObject as? String,
+              let card = IslandExpandedCard(rawValue: identifier) else { return }
+        let view = cardView(for: card)
+        guard view.isDescendant(of: bentoHost) else { return }
+        let y = expandedDocument.convert(view.bounds, from: view).minY
+        let clip = expandedScroll.contentView
+        let maxY = max(0, expandedDocument.bounds.maxY - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
+        expandedScroll.reflectScrolledClipView(clip)
     }
 
     private func cardView(for card: IslandExpandedCard) -> IslandCardView {
@@ -2148,6 +2374,7 @@ public final class DynamicIslandContentView: NSView {
         case .bookmarks: return bookmarkCard
         case .lanTransfer: return lanTransferCard
         case .shortcutCommands: return shortcutCard
+        case .serverConnections: return serverConnectionsCard
         }
     }
 
@@ -2355,7 +2582,11 @@ public final class DynamicIslandContentView: NSView {
     }
 
     public func applyState(_ state: DynamicIslandState, animated: Bool = false) {
+        let showedServerConnections = displayedState == .expanded && lastExpandedCards.contains(.serverConnections)
         rebuildExpandedLayoutIfNeeded()
+        if state == .expanded, lastExpandedCards.contains(.serverConnections), !showedServerConnections {
+            reloadServerConnections()
+        }
         if state != .expanded {
             dismissTrackedMenu()
             if shelfFolderPath.currentEditor() != nil {
@@ -2860,9 +3091,6 @@ public final class DynamicIslandContentView: NSView {
         manager.copyCurrentClipboardItem()
         manager.showHUD(title: L10n.text("island.copiedFromHistory", "已复制历史记录"), detail: manager.currentClipboardItem, symbolName: "doc.on.clipboard.fill", duration: 1.8)
     }
-    @objc private func handleDemoHUD(_ sender: Any?) {
-        manager?.showHUD(title: L10n.text("island.islandAlert", "灵动提示"), detail: L10n.text("island.maketoolsLiveStatusIsReady", "MakeTools 实时状态已就绪"), symbolName: "sparkles", duration: 2.2)
-    }
 }
 
 /// Manages the floating `DynamicIslandPanel` window and animates state/geometry transitions.
@@ -2999,6 +3227,7 @@ public final class DynamicIslandWindowController {
             collapsedDesiredWidth: desiredCollapsedWidth,
             expandedLayout: manager.expandedLayout,
             floatingTopInset: screen.frame.maxY - screen.visibleFrame.maxY,
+            expandedBottomInset: screen.visibleFrame.minY - screen.frame.minY + 8,
             collapsedFileCount: manager.isFeatureEnabled(.fileShelf) ? manager.droppedFiles.count : 0
         )
     }
