@@ -1,10 +1,5 @@
 import AppKit
 
-private final class WebBookmarksPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
 private final class BookmarkActionButton: NSButton {
     var hoverTint: NSColor = .controlAccentColor
     private var pointerArea: NSTrackingArea?
@@ -22,10 +17,7 @@ private final class BookmarkActionButton: NSButton {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let pointerArea { removeTrackingArea(pointerArea) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self)
-        addTrackingArea(area)
-        pointerArea = area
+        installHoverTrackingArea(&pointerArea)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -75,17 +67,11 @@ final class WebBookmarksWindowController: NSWindowController, NSTableViewDataSou
         self.store = store
         self.openURL = openURL
         let size = NSSize(width: 550, height: 462)
-        let panel = WebBookmarksPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false
+        let panel = FloatingToolPanel(
+            title: L10n.text("island.webBookmarks", "网络书签"),
+            size: size,
+            minSize: size
         )
-        panel.backgroundColor = ToolAppearance.canvas
-        panel.title = L10n.text("island.webBookmarks", "网络书签")
-        panel.contentMinSize = size
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         super.init(window: panel)
         configureView()
         panel.setContentSize(size)
@@ -102,14 +88,7 @@ final class WebBookmarksWindowController: NSWindowController, NSTableViewDataSou
             } catch {
                 status.stringValue = L10n.text("bookmarks.couldNotReadSavedBookmarks", "无法读取已保存的书签。")
             }
-            if let screen = parent.screen {
-                let visible = screen.visibleFrame.insetBy(dx: 10, dy: 10)
-                let x = max(visible.minX, min(parent.frame.midX - window.frame.width / 2, visible.maxX - window.frame.width))
-                let y = min(max(parent.frame.minY - 8, visible.minY + window.frame.height), visible.maxY)
-                window.setFrameTopLeftPoint(NSPoint(x: x, y: y))
-            } else {
-                window.center()
-            }
+            window.positionBelow(parent)
         }
         window.makeKeyAndOrderFront(nil)
     }
@@ -333,16 +312,13 @@ final class WebBookmarksWindowController: NSWindowController, NSTableViewDataSou
     @objc private func confirmRemoval(_ sender: NSButton) {
         guard bookmarks.indices.contains(sender.tag), let window, window.attachedSheet == nil else { return }
         let bookmark = bookmarks[sender.tag]
-        let alert = NSAlert()
-        alert.messageText = L10n.text("bookmarks.deleteThisBookmark", "删除这条书签？")
-        alert.informativeText = bookmark.title
-        let cancel = alert.addButton(withTitle: L10n.text("passwords.cancel", "取消"))
-        cancel.keyEquivalent = "\r"
-        let remove = alert.addButton(withTitle: L10n.text("passwords.delete", "删除"))
-        remove.keyEquivalent = ""
-        remove.hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertSecondButtonReturn, let self else { return }
+        ToolAppearance.confirmDestructive(
+            in: window,
+            title: L10n.text("bookmarks.deleteThisBookmark", "删除这条书签？"),
+            message: bookmark.title,
+            confirmTitle: L10n.text("passwords.delete", "删除")
+        ) { [weak self] in
+            guard let self else { return }
             do {
                 let items = try store.remove(url: bookmark.url)
                 updateList(items)

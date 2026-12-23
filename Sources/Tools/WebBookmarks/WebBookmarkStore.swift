@@ -30,8 +30,7 @@ struct WebBookmarkStore {
     private static let key = "MakeTools.DynamicIsland.webBookmarks"
 
     func load() throws -> [WebBookmark] {
-        guard let data = defaults.data(forKey: Self.key) else { return [] }
-        return try JSONDecoder().decode([WebBookmark].self, from: data)
+        try defaults.decodeJSON([WebBookmark].self, forKey: Self.key) ?? []
     }
 
     func add(_ bookmark: WebBookmark) throws -> [WebBookmark] {
@@ -44,7 +43,7 @@ struct WebBookmarkStore {
     }
 
     private func save(_ bookmarks: [WebBookmark]) throws -> [WebBookmark] {
-        defaults.set(try JSONEncoder().encode(bookmarks), forKey: Self.key)
+        try defaults.encodeJSON(bookmarks, forKey: Self.key)
         return bookmarks
     }
 }

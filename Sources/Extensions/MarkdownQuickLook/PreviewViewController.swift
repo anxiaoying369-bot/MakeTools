@@ -105,7 +105,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, NSU
             let request = UUID()
             self.previewRequest = request
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let result = Result { try Self.readMarkdown(at: url) }
+                let result = Result { try MarkdownRenderer.readMarkdownFile(at: url) }
                 DispatchQueue.main.async { [weak self] in
                     guard let self, previewRequest == request else {
                         handler(nil)
@@ -154,16 +154,5 @@ final class PreviewViewController: NSViewController, QLPreviewingController, NSU
         if let button = copyPlainTextButton {
             ClipboardHelper.flashButton(button, restoreTitle: L10n.text("quickLook.copyPlainText", "复制纯文本"))
         }
-    }
-
-    // MARK: - Helpers
-
-    private static func readMarkdown(at url: URL) throws -> String {
-        if let utf8 = try? String(contentsOf: url, encoding: .utf8) {
-            return utf8
-        }
-        var detectedEncoding: UInt = 0
-        let nsString = try NSString(contentsOf: url, usedEncoding: &detectedEncoding)
-        return nsString as String
     }
 }

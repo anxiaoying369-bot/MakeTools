@@ -100,13 +100,13 @@ final class LanguageSettingsWindow: NSWindowController {
                 let data = try Localization.read(url)
                 let pack = try Localization.shared.validate(data)
                 if Localization.shared.choices.contains(where: { $0.id == "user:" + pack.locale.lowercased() }) {
-                    let alert = NSAlert()
-                    alert.messageText = L10n.text("language.replace.title", "替换现有语言包？")
-                    alert.informativeText = pack.displayName
-                    alert.addButton(withTitle: L10n.text("language.replace", "替换"))
-                    alert.addButton(withTitle: L10n.text("passwords.cancel", "取消"))
-                    alert.beginSheetModal(for: window) { [weak self] reply in
-                        if reply == .alertFirstButtonReturn { self?.finishImport(data) }
+                    ToolAppearance.confirmDestructive(
+                        in: window,
+                        title: L10n.text("language.replace.title", "替换现有语言包？"),
+                        message: pack.displayName,
+                        confirmTitle: L10n.text("language.replace", "替换")
+                    ) { [weak self] in
+                        self?.finishImport(data)
                     }
                 } else {
                     finishImport(data)

@@ -1,10 +1,5 @@
 import AppKit
 
-private final class PasswordBookPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
 final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
     private let store = PasswordBookStore()
     private let keychainQueue = DispatchQueue(label: "com.make.MakeTools.PasswordBook.Keychain")
@@ -28,20 +23,12 @@ final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
     }
 
     init() {
-        let panel = PasswordBookPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 518, height: 330),
-            styleMask: [.titled, .closable, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
+        let panel = FloatingToolPanel(
+            title: L10n.text("island.passwordBook", "密码本"),
+            size: NSSize(width: 518, height: 330),
+            sharingType: .none
         )
-        panel.backgroundColor = ToolAppearance.canvas
-        panel.title = L10n.text("island.passwordBook", "密码本")
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
-        panel.level = .floating
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        panel.sharingType = .none
         super.init(window: panel)
         panel.delegate = self
         configureView(in: panel)
@@ -57,7 +44,7 @@ final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
         guard let panel = window, let parent = anchor.window else { return }
         let wasVisible = panel.isVisible
         if !wasVisible {
-            position(panel, beside: anchor, in: parent)
+            panel.positionBelow(parent, anchor: anchor, alignment: .trailing, inset: 9, verticalGap: 6)
         }
         panel.makeKeyAndOrderFront(nil)
         if (!wasVisible || !hasLoadedEntries) && !isBusy {
@@ -68,18 +55,6 @@ final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         window?.endEditing(for: nil)
         passwordField.stringValue = ""
-    }
-
-    private func position(_ panel: NSWindow, beside anchor: NSView, in parent: NSWindow) {
-        let anchorOnScreen = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-        guard let screen = parent.screen ?? NSScreen.main else {
-            panel.center()
-            return
-        }
-        let visible = screen.visibleFrame.insetBy(dx: 9, dy: 9)
-        let x = min(max(anchorOnScreen.maxX - panel.frame.width, visible.minX), visible.maxX - panel.frame.width)
-        let y = min(max(parent.frame.minY - 6, visible.minY + panel.frame.height), visible.maxY)
-        panel.setFrameTopLeftPoint(NSPoint(x: x, y: y))
     }
 
     private func configureView(in window: NSWindow) {
@@ -135,12 +110,11 @@ final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
         setup(saveButton, symbol: "checkmark", action: #selector(handleSave))
         saveButton.keyEquivalent = "\r"
 
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
-        let actions = NSStackView(views: [copyAccountButton, copyPasswordButton, spacer, deleteButton, saveButton])
-        actions.orientation = .horizontal
-        actions.alignment = .centerY
-        actions.spacing = 8
+        let actions = ToolAppearance.stack(
+            [copyAccountButton, copyPasswordButton, ToolAppearance.spacer(), deleteButton, saveButton],
+            orientation: .horizontal,
+            spacing: 8
+        )
 
         let heading = ToolAppearance.sectionTitle(L10n.text("island.passwordBook", "密码本"), symbol: "lock.shield")
         let formCard = ToolAppearance.section(form)
@@ -266,16 +240,13 @@ final class PasswordBookWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func handleDelete() {
         guard !isBusy, let entry = selectedEntry, let window, window.attachedSheet == nil else { return }
-        let alert = NSAlert()
-        alert.messageText = L10n.text("passwords.deleteThisPasswordEntry", "删除这条密码记录？")
-        alert.informativeText = L10n.text("passwords.willBeRemovedFromTheLocalKeychain", "{arg1} · {arg2} 将从本机钥匙串移除。", ["arg1": String(describing: entry.website), "arg2": String(describing: entry.account)])
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: L10n.text("passwords.delete", "删除")).hasDestructiveAction = true
-        let cancel = alert.addButton(withTitle: L10n.text("passwords.cancel", "取消"))
-        cancel.keyEquivalent = "\r"
-        alert.buttons[0].keyEquivalent = ""
-        alert.beginSheetModal(for: window) { [weak self] result in
-            guard result == .alertFirstButtonReturn, let self else { return }
+        ToolAppearance.confirmDestructive(
+            in: window,
+            title: L10n.text("passwords.deleteThisPasswordEntry", "删除这条密码记录？"),
+            message: L10n.text("passwords.willBeRemovedFromTheLocalKeychain", "{arg1} · {arg2} 将从本机钥匙串移除。", ["arg1": String(describing: entry.website), "arg2": String(describing: entry.account)]),
+            confirmTitle: L10n.text("passwords.delete", "删除")
+        ) { [weak self] in
+            guard let self else { return }
             perform({ try $0.delete(id: entry.id) }) { [weak self] _ in
                 guard let self else { return }
                 entries.removeAll { $0.id == entry.id }

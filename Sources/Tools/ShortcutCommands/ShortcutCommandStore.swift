@@ -21,8 +21,7 @@ struct ShortcutCommandStore {
     private static let key = "MakeTools.shortcutCommands"
 
     func load() throws -> [ShortcutCommand] {
-        guard let data = defaults.data(forKey: Self.key) else { return [] }
-        return try JSONDecoder().decode([ShortcutCommand].self, from: data)
+        try defaults.decodeJSON([ShortcutCommand].self, forKey: Self.key) ?? []
     }
 
     func save(_ shortcut: ShortcutCommand) throws -> [ShortcutCommand] {
@@ -40,7 +39,7 @@ struct ShortcutCommandStore {
     }
 
     private func write(_ shortcuts: [ShortcutCommand]) throws -> [ShortcutCommand] {
-        defaults.set(try JSONEncoder().encode(shortcuts), forKey: Self.key)
+        try defaults.encodeJSON(shortcuts, forKey: Self.key)
         NotificationCenter.default.post(name: Self.didChange, object: defaults)
         return shortcuts
     }

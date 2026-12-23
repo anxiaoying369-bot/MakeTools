@@ -241,9 +241,19 @@ enum L10n {
     }
 
     static func html(_ value: String) -> String {
-        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&#39;")
+        var result = String()
+        result.reserveCapacity(value.count)
+        for ch in value {
+            switch ch {
+            case "&": result.append("&amp;")
+            case "<": result.append("&lt;")
+            case ">": result.append("&gt;")
+            case "\"": result.append("&quot;")
+            case "'": result.append("&#39;")
+            default: result.append(ch)
+            }
+        }
+        return result
     }
 
     static func scriptString(_ value: String) -> String {

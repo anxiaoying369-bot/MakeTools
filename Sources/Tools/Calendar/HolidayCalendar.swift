@@ -119,10 +119,8 @@ final class HolidayCalendar {
     }) {
         self.defaults = defaults
         self.systemRegion = systemRegion
-        cache = defaults.data(forKey: Self.cacheKey)
-            .flatMap { try? JSONDecoder().decode([String: [Int: CachedYear]].self, from: $0) } ?? [:]
-        if cache["CN"] == nil, let data = defaults.data(forKey: Self.legacyCacheKey),
-           let legacy = try? JSONDecoder().decode([Int: CachedYear].self, from: data) {
+        cache = (try? defaults.decodeJSON([String: [Int: CachedYear]].self, forKey: Self.cacheKey)) ?? [:]
+        if cache["CN"] == nil, let legacy = try? defaults.decodeJSON([Int: CachedYear].self, forKey: Self.legacyCacheKey) {
             cache["CN"] = legacy
         }
         region = (Self.configuredRegion(in: defaults) ?? systemRegion())?.uppercased()
@@ -208,9 +206,7 @@ final class HolidayCalendar {
         if let result {
             nextRequest.removeValue(forKey: key)
             cache[key.region, default: [:]][key.year] = CachedYear(updatedAt: Date(), holidays: result)
-            if let data = try? JSONEncoder().encode(cache) {
-                defaults.set(data, forKey: Self.cacheKey)
-            }
+            try? defaults.encodeJSON(cache, forKey: Self.cacheKey)
         } else {
             nextRequest[key] = Date().addingTimeInterval(900)
         }

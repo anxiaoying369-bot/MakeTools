@@ -112,26 +112,27 @@ final class LANTransferLinkView: NSStackView {
         isHidden = true
 
         qr.imageScaling = .scaleProportionallyDown
+        qr.wantsLayer = true
+        qr.layer?.cornerCurve = .continuous
+        qr.layer?.cornerRadius = 10
+        qr.layer?.masksToBounds = true
         qr.setAccessibilityLabel(L10n.text("lanTransfer.localNetworkUploadQrCode", "局域网上传二维码"))
         urlField.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        urlField.alignment = .left
+        urlField.alignment = .center
         urlField.isSelectable = true
         urlField.cell?.lineBreakMode = .byTruncatingMiddle
         urlField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        ToolAppearance.configure(copy, symbol: "link")
+        ToolAppearance.configurePrimary(copy, symbol: "link")
         copy.target = self
         copy.action = #selector(copyURL)
         copy.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let actions = NSStackView(views: [urlField, copy])
-        actions.orientation = .horizontal
-        actions.alignment = .centerY
-        actions.spacing = 10
         addArrangedSubview(qr)
-        addArrangedSubview(actions)
+        addArrangedSubview(urlField)
+        addArrangedSubview(copy)
         NSLayoutConstraint.activate([
             qr.widthAnchor.constraint(equalToConstant: 180),
             qr.heightAnchor.constraint(equalTo: qr.widthAnchor),
-            actions.widthAnchor.constraint(equalTo: widthAnchor)
+            urlField.widthAnchor.constraint(equalTo: widthAnchor)
         ])
     }
 
@@ -168,25 +169,14 @@ final class LANTransferLinkView: NSStackView {
     }
 }
 
-private final class LANTransferLinkPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
 final class LANTransferLinkWindowController: NSWindowController {
     private let link = LANTransferLinkView()
 
     init() {
-        let panel = LANTransferLinkPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 286),
-            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false
+        let panel = FloatingToolPanel(
+            title: L10n.text("lanTransfer.title", "局域网传输"),
+            size: NSSize(width: 440, height: 286)
         )
-        panel.backgroundColor = ToolAppearance.canvas
-        panel.title = L10n.text("lanTransfer.title", "局域网传输")
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         super.init(window: panel)
         guard let root = panel.contentView else { return }
 
@@ -214,14 +204,7 @@ final class LANTransferLinkWindowController: NSWindowController {
     func show(url: URL, from anchor: NSView) {
         guard let window, let parent = anchor.window, parent.isVisible else { return }
         link.show(url)
-        if let screen = parent.screen {
-            let visible = screen.visibleFrame.insetBy(dx: 10, dy: 10)
-            let x = max(visible.minX, min(parent.frame.midX - window.frame.width / 2, visible.maxX - window.frame.width))
-            let top = max(visible.minY + window.frame.height, min(parent.frame.minY - 8, visible.maxY))
-            window.setFrameTopLeftPoint(NSPoint(x: x, y: top))
-        } else {
-            window.center()
-        }
+        window.positionBelow(parent)
         window.makeKeyAndOrderFront(nil)
     }
 }

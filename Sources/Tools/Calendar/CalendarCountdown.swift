@@ -1,9 +1,16 @@
+import AppKit
 import Foundation
 
 struct CountdownDay: Codable, Hashable, Comparable {
     let year: Int
     let month: Int
     let day: Int
+
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
 
     init(date: Date, calendar: Calendar) {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
@@ -42,11 +49,159 @@ struct CountdownDay: Codable, Hashable, Comparable {
     }
 }
 
+enum CountdownCardTheme: String, Codable, CaseIterable {
+    case celebration
+    case anniversary
+    case deadline
+    case travel
+    case minimal
+
+    var title: String {
+        switch self {
+        case .celebration: return L10n.text("calendar.theme.celebration", "庆典金")
+        case .anniversary: return L10n.text("calendar.theme.anniversary", "纪念粉")
+        case .deadline: return L10n.text("calendar.theme.deadline", "冲刺青")
+        case .travel: return L10n.text("calendar.theme.travel", "森野绿")
+        case .minimal: return L10n.text("calendar.theme.minimal", "星曜黑")
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .celebration: return "birthday.cake.fill"
+        case .anniversary: return "heart.fill"
+        case .deadline: return "flag.checkered"
+        case .travel: return "airplane"
+        case .minimal: return "sparkles"
+        }
+    }
+
+    struct VisualStyle {
+        let gradientStart: NSColor
+        let gradientEnd: NSColor
+        let border: NSColor
+        let accent: NSColor
+        let badgeBackground: NSColor
+        let pillText: NSColor
+    }
+
+    var visualStyle: VisualStyle {
+        func rgb(_ hex: Int, alpha: CGFloat = 1) -> NSColor {
+            NSColor(
+                srgbRed: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255,
+                blue: CGFloat(hex & 255) / 255,
+                alpha: alpha
+            )
+        }
+        switch self {
+        case .celebration:
+            return VisualStyle(
+                gradientStart: rgb(0x402912, alpha: 0.96),
+                gradientEnd: rgb(0x1c1510, alpha: 0.97),
+                border: rgb(0xfbbf24, alpha: 0.48),
+                accent: rgb(0xfbbf24),
+                badgeBackground: rgb(0xfbbf24, alpha: 0.22),
+                pillText: rgb(0xfde68a)
+            )
+        case .anniversary:
+            return VisualStyle(
+                gradientStart: rgb(0x44182c, alpha: 0.96),
+                gradientEnd: rgb(0x1a0f19, alpha: 0.97),
+                border: rgb(0xf472b6, alpha: 0.46),
+                accent: rgb(0xf472b6),
+                badgeBackground: rgb(0xf472b6, alpha: 0.22),
+                pillText: rgb(0xfbcfe8)
+            )
+        case .deadline:
+            return VisualStyle(
+                gradientStart: rgb(0x103042, alpha: 0.96),
+                gradientEnd: rgb(0x0c1726, alpha: 0.97),
+                border: rgb(0x38bdf8, alpha: 0.46),
+                accent: rgb(0x38bdf8),
+                badgeBackground: rgb(0x38bdf8, alpha: 0.22),
+                pillText: rgb(0xbae6fd)
+            )
+        case .travel:
+            return VisualStyle(
+                gradientStart: rgb(0x10362a, alpha: 0.96),
+                gradientEnd: rgb(0x0c1a18, alpha: 0.97),
+                border: rgb(0x34d399, alpha: 0.46),
+                accent: rgb(0x34d399),
+                badgeBackground: rgb(0x34d399, alpha: 0.22),
+                pillText: rgb(0xa7f3d0)
+            )
+        case .minimal:
+            return VisualStyle(
+                gradientStart: rgb(0x131e34, alpha: 0.96),
+                gradientEnd: rgb(0x0c1424, alpha: 0.97),
+                border: rgb(0xa3bfff, alpha: 0.34),
+                accent: rgb(0x93c5fd),
+                badgeBackground: rgb(0x96baff, alpha: 0.18),
+                pillText: rgb(0xdbeafe)
+            )
+        }
+    }
+}
+
+enum CountdownRepeatRule: String, Codable, CaseIterable {
+    case oneTime = "none"
+    case yearlyGregorian
+    case yearlyLunar
+
+    var title: String {
+        switch self {
+        case .oneTime: return L10n.text("calendar.repeat.none", "不重复（单次）")
+        case .yearlyGregorian: return L10n.text("calendar.repeat.yearlyGregorian", "每年公历重复")
+        case .yearlyLunar: return L10n.text("calendar.repeat.yearlyLunar", "每年农历重复")
+        }
+    }
+
+    var shortBadge: String? {
+        switch self {
+        case .oneTime: return nil
+        case .yearlyGregorian: return L10n.text("calendar.repeat.shortGregorian", "每年公历")
+        case .yearlyLunar: return L10n.text("calendar.repeat.shortLunar", "每年农历")
+        }
+    }
+}
+
 struct CalendarCountdownEvent: Codable, Equatable {
     let id: UUID
     let title: String
     let day: CountdownDay
     var usesLunarCalendar: Bool? = nil
+    var theme: CountdownCardTheme? = nil
+    var repeatRule: CountdownRepeatRule? = nil
+
+    var effectiveTheme: CountdownCardTheme { theme ?? .celebration }
+    var effectiveRepeatRule: CountdownRepeatRule { repeatRule ?? .oneTime }
+}
+
+struct CountdownDismissalStore {
+    struct Record: Codable, Equatable {
+        let day: CountdownDay
+        var ids: [UUID]
+    }
+
+    var defaults: UserDefaults = .standard
+    private let key = "MakeTools.DynamicIsland.dismissedTodayCountdowns"
+
+    func dismissedIDs(for day: CountdownDay) -> Set<UUID> {
+        guard let record = try? defaults.decodeJSON(Record.self, forKey: key),
+              record.day == day else { return [] }
+        return Set(record.ids)
+    }
+
+    func dismiss(_ id: UUID, on day: CountdownDay) {
+        var ids = dismissedIDs(for: day)
+        ids.insert(id)
+        try? defaults.encodeJSON(Record(day: day, ids: Array(ids)), forKey: key)
+    }
+
+    func restoreAll(on day: CountdownDay) {
+        defaults.removeObject(forKey: key)
+    }
 }
 
 enum CalendarCountdown {
@@ -124,11 +279,73 @@ enum CalendarCountdown {
         return L10n.text("calendar.today", "就是今天")
     }
 
+    static func effectiveDay(
+        for event: CalendarCountdownEvent, now: Date, calendar: Calendar
+    ) -> CountdownDay? {
+        let today = CountdownDay(date: now, calendar: calendar)
+        switch event.effectiveRepeatRule {
+        case .oneTime:
+            return event.day
+        case .yearlyGregorian:
+            for year in [today.year, today.year + 1] {
+                if let candidate = clampedGregorianDay(year: year, month: event.day.month, day: event.day.day, calendar: calendar),
+                   candidate >= today {
+                    return candidate
+                }
+            }
+            return event.day
+        case .yearlyLunar:
+            guard let baseDate = event.day.date(in: calendar) else { return event.day }
+            let lunar = lunarCalendar(timeZone: calendar.timeZone)
+            let target = lunar.dateComponents([.month, .day], from: baseDate)
+            guard let targetMonth = target.month, let targetDay = target.day else { return event.day }
+            for gregorianYear in (today.year - 1)...(today.year + 2) {
+                if let candidate = lunarOccurrence(
+                    inGregorianYear: gregorianYear,
+                    lunarMonth: targetMonth,
+                    lunarDay: targetDay,
+                    gregorian: calendar,
+                    lunar: lunar
+                ), candidate >= today {
+                    return candidate
+                }
+            }
+            return event.day
+        }
+    }
+
+    static func daysRemaining(
+        for event: CalendarCountdownEvent, now: Date, calendar: Calendar
+    ) -> Int? {
+        effectiveDay(for: event, now: now, calendar: calendar)?.days(from: now, calendar: calendar)
+    }
+
+    static func occurs(
+        _ event: CalendarCountdownEvent, on day: CountdownDay, calendar: Calendar
+    ) -> Bool {
+        switch event.effectiveRepeatRule {
+        case .oneTime:
+            return event.day == day
+        case .yearlyGregorian:
+            return clampedGregorianDay(year: day.year, month: event.day.month, day: event.day.day, calendar: calendar) == day
+        case .yearlyLunar:
+            guard let baseDate = event.day.date(in: calendar),
+                  let dayDate = day.date(in: calendar) else { return false }
+            let lunar = lunarCalendar(timeZone: calendar.timeZone)
+            let target = lunar.dateComponents([.month, .day], from: baseDate)
+            let current = lunar.dateComponents([.month, .day], from: dayDate)
+            guard let targetMonth = target.month, let targetDay = target.day,
+                  current.month == targetMonth, current.isLeapMonth != true else { return false }
+            let maxDay = lunar.range(of: .day, in: .month, for: dayDate)?.count ?? 30
+            return current.day == min(targetDay, maxDay)
+        }
+    }
+
     static func orderedEvents(
         _ events: [CalendarCountdownEvent], now: Date, calendar: Calendar
     ) -> [(event: CalendarCountdownEvent, days: Int)] {
         events.compactMap { event in
-            event.day.days(from: now, calendar: calendar).map { (event: event, days: $0) }
+            daysRemaining(for: event, now: now, calendar: calendar).map { (event: event, days: $0) }
         }.sorted { lhs, rhs in
             if lhs.days == rhs.days {
                 return lhs.event.title.localizedStandardCompare(rhs.event.title) == .orderedAscending
@@ -138,6 +355,40 @@ enum CalendarCountdown {
             return lhs.days < rhs.days
         }
     }
+
+    static func todayEvents(
+        _ events: [CalendarCountdownEvent], now: Date, calendar: Calendar
+    ) -> [CalendarCountdownEvent] {
+        orderedEvents(events, now: now, calendar: calendar)
+            .filter { $0.days == 0 }
+            .map(\.event)
+    }
+
+    private static func clampedGregorianDay(
+        year: Int, month: Int, day: Int, calendar: Calendar
+    ) -> CountdownDay? {
+        guard let monthStart = calendar.date(from: DateComponents(year: year, month: month, day: 1, hour: 12)),
+              let range = calendar.range(of: .day, in: .month, for: monthStart) else { return nil }
+        return CountdownDay(year: year, month: month, day: min(day, range.count))
+    }
+
+    private static func lunarOccurrence(
+        inGregorianYear year: Int,
+        lunarMonth: Int,
+        lunarDay: Int,
+        gregorian: Calendar,
+        lunar: Calendar
+    ) -> CountdownDay? {
+        let months = lunarYearStartingIn(year, gregorian: gregorian)
+        guard let monthStart = months.first(where: {
+            let parts = lunar.dateComponents([.month], from: $0)
+            return parts.month == lunarMonth && parts.isLeapMonth != true
+        }) else { return nil }
+        let maxDay = lunar.range(of: .day, in: .month, for: monthStart)?.count ?? 30
+        let clampedDay = min(max(1, lunarDay), maxDay)
+        guard let date = gregorian.date(byAdding: .day, value: clampedDay - 1, to: monthStart) else { return nil }
+        return CountdownDay(date: date, calendar: gregorian)
+    }
 }
 
 struct CalendarCountdownStore {
@@ -145,12 +396,10 @@ struct CalendarCountdownStore {
     private let key = "MakeTools.DynamicIsland.calendarEvents"
 
     func load() -> [CalendarCountdownEvent] {
-        guard let data = defaults.data(forKey: key),
-              let events = try? JSONDecoder().decode([CalendarCountdownEvent].self, from: data) else { return [] }
-        return events
+        (try? defaults.decodeJSON([CalendarCountdownEvent].self, forKey: key)) ?? []
     }
 
     func save(_ events: [CalendarCountdownEvent]) throws {
-        defaults.set(try JSONEncoder().encode(events), forKey: key)
+        try defaults.encodeJSON(events, forKey: key)
     }
 }

@@ -13,29 +13,15 @@ public final class ExtensionsOverviewTool: ToolModule {
     }
 }
 
-private final class FlippedOverviewContainer: NSView {
-    override var isFlipped: Bool { true }
-}
-
 public final class ExtensionsOverviewViewController: NSViewController {
 
     public override var nibName: NSNib.Name? { nil }
 
     public override func loadView() {
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-
-        let container = FlippedOverviewContainer()
-        container.translatesAutoresizingMaskIntoConstraints = false
-
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 16
-        stack.edgeInsets = NSEdgeInsets(top: 30, left: 32, bottom: 36, right: 32)
-        stack.translatesAutoresizingMaskIntoConstraints = false
 
         let header = ToolAppearance.header(
             title: L10n.text("extensions.systemExtensions", "系统扩展"),
@@ -66,25 +52,14 @@ public final class ExtensionsOverviewViewController: NSViewController {
         stack.addArrangedSubview(extCard)
         stack.addArrangedSubview(guideCard)
 
-        header.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -64).isActive = true
-        extCard.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -64).isActive = true
-        guideCard.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -64).isActive = true
+        header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        extCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        guideCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-        container.addSubview(stack)
-        scrollView.documentView = container
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-
-            container.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
-            container.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor)
-        ])
-
-        self.view = scrollView
+        self.view = ToolAppearance.scrollableContainer(
+            stack,
+            insets: NSEdgeInsets(top: 34, left: 32, bottom: 36, right: 32)
+        )
     }
 
     private func makeCard(
@@ -95,17 +70,6 @@ public final class ExtensionsOverviewViewController: NSViewController {
         buttonTitle: String?,
         buttonAction: Selector?
     ) -> NSView {
-        let card = ToolSurfaceView(fill: buttonAction == nil ? ToolAppearance.surface : ToolAppearance.tint)
-        card.translatesAutoresizingMaskIntoConstraints = false
-
-        let inner = NSStackView()
-        inner.orientation = .vertical
-        inner.alignment = .leading
-        inner.spacing = 10
-        inner.translatesAutoresizingMaskIntoConstraints = false
-
-        let header = ToolAppearance.sectionTitle(title, symbol: symbol)
-
         let badgeLabel = NSTextField(wrappingLabelWithString: badge)
         badgeLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         badgeLabel.textColor = .secondaryLabelColor
@@ -123,29 +87,11 @@ public final class ExtensionsOverviewViewController: NSViewController {
         bodyLabel.isSelectable = true
         bodyLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        inner.addArrangedSubview(header)
-        inner.addArrangedSubview(badgeLabel)
-        inner.addArrangedSubview(bodyLabel)
-
-        header.widthAnchor.constraint(equalTo: inner.widthAnchor).isActive = true
-        badgeLabel.widthAnchor.constraint(equalTo: inner.widthAnchor).isActive = true
-        bodyLabel.widthAnchor.constraint(equalTo: inner.widthAnchor).isActive = true
-
+        var views: [NSView] = [badgeLabel, bodyLabel]
         if let buttonTitle, let buttonAction {
-            let btn = NSButton(title: buttonTitle, target: self, action: buttonAction)
-            ToolAppearance.configure(btn, symbol: "gearshape")
-            inner.addArrangedSubview(btn)
+            views.append(ToolAppearance.button(buttonTitle, symbol: "gearshape", primary: true, target: self, action: buttonAction))
         }
-
-        card.addSubview(inner)
-        NSLayoutConstraint.activate([
-            inner.topAnchor.constraint(equalTo: card.topAnchor, constant: 18),
-            inner.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 18),
-            inner.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -18),
-            inner.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -18)
-        ])
-
-        return card
+        return ToolAppearance.titledSection(title: title, symbol: symbol, views: views, spacing: 10)
     }
 
     @objc private func openSystemExtensions(_ sender: Any?) {

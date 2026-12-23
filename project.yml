@@ -53,9 +53,17 @@ targets:
       - path: Sources/Core/Localization.swift
       - path: Sources/Core/ClipboardHelper.swift
       - path: Sources/Core/ToolAppearance.swift
+      - path: Sources/Core/ToolHelpers.swift
       - path: Sources/Tools/MarkdownPreview/ThemeCSS.swift
       - path: Sources/Tools/MarkdownPreview/MarkdownRenderer.swift
+      - path: Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockParser.swift
+      - path: Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockHelpers.swift
+      - path: Sources/Tools/MarkdownPreview/MarkdownRenderer+InlineParser.swift
+      - path: Sources/Tools/MarkdownPreview/MarkdownRenderer+HTMLAndText.swift
+      - path: Sources/Tools/MarkdownPreview/NativeMarkdownComponents.swift
       - path: Sources/Tools/MarkdownPreview/NativeMarkdownView.swift
+      - path: Sources/Tools/MarkdownPreview/NativeMarkdownView+Prose.swift
+      - path: Sources/Tools/MarkdownPreview/NativeMarkdownView+Cards.swift
       - path: Resources/Languages
         type: folder
         buildPhase: resources

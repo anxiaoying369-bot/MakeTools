@@ -73,28 +73,40 @@ private final class ServerConnectionsViewController: NSViewController, NSTableVi
         table.delegate = self
 
         let scroll = NSScrollView()
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
 
+        let tableCard = ToolSurfaceView(fill: ToolAppearance.surface, radius: 16, border: ToolAppearance.line, elevated: true)
+        tableCard.clipsToBounds = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        tableCard.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: tableCard.topAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: tableCard.leadingAnchor, constant: 6),
+            scroll.trailingAnchor.constraint(equalTo: tableCard.trailingAnchor, constant: -6),
+            scroll.bottomAnchor.constraint(equalTo: tableCard.bottomAnchor, constant: -6)
+        ])
+
         status.font = .systemFont(ofSize: 12)
         status.isHidden = true
-        let content = NSStackView(views: [header, toolbar, status, scroll])
+        let content = NSStackView(views: [header, toolbar, status, tableCard])
         content.orientation = .vertical
         content.alignment = .leading
-        content.spacing = 12
+        content.spacing = 14
         content.translatesAutoresizingMaskIntoConstraints = false
-        for item in [header, toolbar, status, scroll] {
+        for item in [header, toolbar, status, tableCard] {
             item.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         }
 
         let root = NSView()
         root.addSubview(content)
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: root.topAnchor, constant: 28),
+            content.topAnchor.constraint(equalTo: root.topAnchor, constant: 34),
             content.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 32),
             content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -32),
             content.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
@@ -235,16 +247,16 @@ private final class ServerConnectionsViewController: NSViewController, NSTableVi
 
     @objc private func confirmRemoval() {
         guard let window = view.window, let snapshot, let record = selectedRecord else { return }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L10n.text("serverConnections.confirmDelete", "删除这条 SSH 主机记录？")
         var details = [record.hosts, record.keyDescription]
         if let fingerprint = record.fingerprint { details.append(fingerprint) }
-        alert.informativeText = details.joined(separator: "\n")
-        alert.addButton(withTitle: L10n.text("serverConnections.cancel", "取消"))
-        alert.addButton(withTitle: L10n.text("serverConnections.delete", "删除记录")).hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertSecondButtonReturn, let self else { return }
+        ToolAppearance.confirmDestructive(
+            in: window,
+            title: L10n.text("serverConnections.confirmDelete", "删除这条 SSH 主机记录？"),
+            message: details.joined(separator: "\n"),
+            confirmTitle: L10n.text("serverConnections.delete", "删除记录"),
+            cancelTitle: L10n.text("serverConnections.cancel", "取消")
+        ) { [weak self] in
+            guard let self else { return }
             do {
                 self.snapshot = try self.store.remove(record, from: snapshot)
                 self.updateFilter()

@@ -12,10 +12,6 @@ final class ShortcutCommandsTool: ToolModule {
     }
 }
 
-private final class ShortcutCommandsDocument: NSView {
-    override var isFlipped: Bool { true }
-}
-
 private final class ShortcutCommandsViewController: NSViewController {
     private let store = ShortcutCommandStore()
     private let list = NSStackView()
@@ -33,16 +29,12 @@ private final class ShortcutCommandsViewController: NSViewController {
             symbol: "terminal"
         )
         let savedTitle = ToolAppearance.sectionTitle(L10n.text("shortcutCommands.saved", "已保存的命令"), symbol: "list.bullet")
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         progress.style = .spinning
         progress.controlSize = .small
         progress.isDisplayedWhenStopped = false
         progress.setAccessibilityLabel(L10n.text("shortcutCommands.sending", "正在将命令发送到终端"))
-        let add = button(L10n.text("shortcutCommands.add", "新建命令"), "plus", #selector(addShortcut))
-        let toolbar = NSStackView(views: [savedTitle, spacer, progress, add])
-        toolbar.alignment = .centerY
-        toolbar.spacing = 8
+        let add = ToolAppearance.button(L10n.text("shortcutCommands.add", "新建命令"), symbol: "plus", primary: true, target: self, action: #selector(addShortcut))
+        let toolbar = ToolAppearance.stack([savedTitle, ToolAppearance.spacer(), progress, add], orientation: .horizontal, spacing: 8)
 
         status.font = .systemFont(ofSize: 12)
         status.textColor = .systemRed
@@ -65,25 +57,10 @@ private final class ShortcutCommandsViewController: NSViewController {
             item.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         }
 
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        let document = ShortcutCommandsDocument()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        content.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(content)
-        scroll.documentView = document
-        NSLayoutConstraint.activate([
-            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            content.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 32),
-            content.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -32),
-            content.topAnchor.constraint(equalTo: document.topAnchor, constant: 28),
-            content.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24)
-        ])
-        view = scroll
+        view = ToolAppearance.scrollableContainer(
+            content,
+            insets: NSEdgeInsets(top: 34, left: 32, bottom: 24, right: 32)
+        )
         do {
             shortcuts = try store.load()
             refreshList()
@@ -94,10 +71,7 @@ private final class ShortcutCommandsViewController: NSViewController {
     }
 
     private func refreshList() {
-        for row in list.arrangedSubviews {
-            list.removeArrangedSubview(row)
-            row.removeFromSuperview()
-        }
+        list.removeAllArrangedSubviews()
         runButtons.removeAll()
         if shortcuts.isEmpty {
             let label = NSTextField(wrappingLabelWithString: L10n.text("shortcutCommands.empty", "还没有快捷命令。点击「新建命令」添加第一条。"))
@@ -124,7 +98,7 @@ private final class ShortcutCommandsViewController: NSViewController {
             }
 
             let run = button(L10n.text("shortcutCommands.run", "运行"), "play.fill", #selector(runShortcut(_:)), index: index)
-            run.bezelColor = ToolAppearance.tint
+            ToolAppearance.configurePrimary(run, symbol: "play.fill")
             run.setAccessibilityLabel(L10n.text("shortcutCommands.runNamed", "运行 {name}", ["name": shortcut.name]))
             run.isEnabled = !isSending
             runButtons.append(run)
@@ -143,8 +117,7 @@ private final class ShortcutCommandsViewController: NSViewController {
     }
 
     private func button(_ title: String, _ symbol: String, _ action: Selector, index: Int = 0) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        ToolAppearance.configure(button, symbol: symbol)
+        let button = ToolAppearance.button(title, symbol: symbol, target: self, action: action)
         button.tag = index
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button
@@ -183,12 +156,13 @@ private final class ShortcutCommandsViewController: NSViewController {
     @objc private func deleteShortcut(_ sender: NSButton) {
         guard let window = view.window, shortcuts.indices.contains(sender.tag) else { return }
         let shortcut = shortcuts[sender.tag]
-        let alert = NSAlert()
-        alert.messageText = L10n.text("shortcutCommands.confirmDelete", "删除「{name}」？", ["name": shortcut.name])
-        alert.addButton(withTitle: L10n.text("shortcutCommands.cancel", "取消"))
-        alert.addButton(withTitle: L10n.text("shortcutCommands.delete", "删除")).hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .alertSecondButtonReturn else { return }
+        ToolAppearance.confirmDestructive(
+            in: window,
+            title: L10n.text("shortcutCommands.confirmDelete", "删除「{name}」？", ["name": shortcut.name]),
+            confirmTitle: L10n.text("shortcutCommands.delete", "删除"),
+            cancelTitle: L10n.text("shortcutCommands.cancel", "取消")
+        ) { [weak self] in
+            guard let self else { return }
             do {
                 self.shortcuts = try self.store.remove(shortcut.id)
                 self.showError("")

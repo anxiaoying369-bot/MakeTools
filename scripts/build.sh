@@ -36,9 +36,17 @@ swiftc \
     "${ROOT_DIR}/Sources/Core/Localization.swift" \
     "${ROOT_DIR}/Sources/Core/ClipboardHelper.swift" \
     "${ROOT_DIR}/Sources/Core/ToolAppearance.swift" \
+    "${ROOT_DIR}/Sources/Core/ToolHelpers.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/ThemeCSS.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockParser.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockHelpers.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+InlineParser.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+HTMLAndText.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownComponents.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView+Prose.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView+Cards.swift" \
     "${ROOT_DIR}/Sources/Extensions/MarkdownQuickLook/PreviewViewController.swift" \
     -o "${EXT_BUNDLE}/Contents/MacOS/${EXT_NAME}"
 
@@ -70,17 +78,43 @@ swiftc \
     "${ROOT_DIR}/Sources/Core/Localization.swift" \
     "${ROOT_DIR}/Sources/Core/ClipboardHelper.swift" \
     "${ROOT_DIR}/Sources/Core/ToolAppearance.swift" \
+    "${ROOT_DIR}/Sources/Core/ToolHelpers.swift" \
+    "${ROOT_DIR}/Sources/Core/UserDefaultsCodable.swift" \
     "${ROOT_DIR}/Sources/Core/WebClipboardBridge.swift" \
     "${ROOT_DIR}/Sources/Core/ToolModule.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/ThemeCSS.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockParser.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockHelpers.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+InlineParser.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownRenderer+HTMLAndText.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownComponents.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView+Prose.swift" \
+    "${ROOT_DIR}/Sources/Tools/MarkdownPreview/NativeMarkdownView+Cards.swift" \
     "${ROOT_DIR}/Sources/Tools/MarkdownPreview/MarkdownToolViewController.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandModels.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandGeometry.swift" \
     "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandMetrics.swift" \
     "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandManager.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandManager+LifecycleAndDrag.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandManager+Features.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandControls.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandShelfViews.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandCountdownView.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+Setup.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+CoreCards.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+ToolCards.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+LayoutAndState.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+Updates.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandContentView+Interaction.swift" \
     "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandWindowController.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/IslandLayoutEditorViews.swift" \
     "${ROOT_DIR}/Sources/Tools/DynamicIsland/IslandLayoutEditor.swift" \
     "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandViewController.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandViewController+Cards.swift" \
+    "${ROOT_DIR}/Sources/Tools/DynamicIsland/DynamicIslandViewController+Actions.swift" \
     "${ROOT_DIR}/Sources/Tools/PasswordBook/PasswordBookStore.swift" \
     "${ROOT_DIR}/Sources/Tools/PasswordBook/PasswordBookWindowController.swift" \
     "${ROOT_DIR}/Sources/Tools/LANTransfer/LANTransferServer.swift" \
@@ -96,10 +130,15 @@ swiftc \
     "${ROOT_DIR}/Sources/Tools/Calendar/SystemCalendarStore.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarMonthGrid.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/HolidayCalendar.swift" \
+    "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdownViews.swift" \
     "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdownWindowController.swift" \
+    "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdownWindowController+Views.swift" \
+    "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdownWindowController+Rendering.swift" \
+    "${ROOT_DIR}/Sources/Tools/Calendar/CalendarCountdownWindowController+Actions.swift" \
     "${ROOT_DIR}/Sources/Tools/WebBookmarks/WebBookmarkStore.swift" \
     "${ROOT_DIR}/Sources/Tools/WebBookmarks/WebBookmarksWindowController.swift" \
     "${ROOT_DIR}/Sources/Tools/ExtensionsOverview/ExtensionsOverviewViewController.swift" \
+    "${ROOT_DIR}/Sources/Tools/Installation/InstallationModels.swift" \
     "${ROOT_DIR}/Sources/Tools/Installation/InstallationSupport.swift" \
     "${ROOT_DIR}/Sources/App/MainWindowController.swift" \
     "${ROOT_DIR}/Sources/App/LaunchSplash.swift" \

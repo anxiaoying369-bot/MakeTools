@@ -22,23 +22,33 @@ test:
 		Sources/Core/Localization.swift \
 		Sources/Tools/MarkdownPreview/ThemeCSS.swift \
 		Sources/Tools/MarkdownPreview/MarkdownRenderer.swift \
+		Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockParser.swift \
+		Sources/Tools/MarkdownPreview/MarkdownRenderer+BlockHelpers.swift \
+		Sources/Tools/MarkdownPreview/MarkdownRenderer+InlineParser.swift \
+		Sources/Tools/MarkdownPreview/MarkdownRenderer+HTMLAndText.swift \
 		Tests/MarkdownRendererTests.swift \
 		-o $(TEST_BIN)
 	@$(TEST_BIN)
 	@swiftc -target $(TARGET) -sdk "$(SDK_PATH)" -parse-as-library \
 		-framework AppKit -framework Foundation -framework UniformTypeIdentifiers -framework IOKit -framework CoreAudio -framework AudioToolbox -framework EventKit \
 		Sources/Core/Localization.swift \
+		Sources/Core/UserDefaultsCodable.swift \
+		Sources/Tools/DynamicIsland/DynamicIslandModels.swift \
+		Sources/Tools/DynamicIsland/DynamicIslandGeometry.swift \
 		Sources/Tools/DynamicIsland/DynamicIslandMetrics.swift \
 		Sources/Tools/Calendar/CalendarCountdown.swift \
 		Sources/Tools/Calendar/SystemCalendarStore.swift \
 		Sources/Tools/Calendar/HolidayCalendar.swift \
 		Sources/Tools/WebBookmarks/WebBookmarkStore.swift \
 		Tests/DynamicIslandTests.swift \
+		Tests/DynamicIslandTests+Geometry.swift \
+		Tests/DynamicIslandTests+Calendar.swift \
 		-o $(ISLAND_TEST_BIN)
 	@$(ISLAND_TEST_BIN)
 	@swiftc -target $(TARGET) -sdk "$(SDK_PATH)" -parse-as-library \
 		-framework AppKit -framework Foundation -framework ServiceManagement \
 		Sources/Core/Localization.swift \
+		Sources/Tools/Installation/InstallationModels.swift \
 		Sources/Tools/Installation/InstallationSupport.swift \
 		Tests/InstallationTests.swift \
 		-o $(INSTALL_TEST_BIN)
@@ -58,6 +68,7 @@ test:
 	@$(LOCALIZATION_TEST_BIN) "$(ROOT_DIR)/Resources/Languages"
 	@swiftc -target $(TARGET) -sdk "$(SDK_PATH)" -parse-as-library \
 		Sources/Core/Localization.swift \
+		Sources/Core/UserDefaultsCodable.swift \
 		Sources/Tools/ShortcutCommands/ShortcutCommandStore.swift \
 		Sources/Tools/ShortcutCommands/TerminalCommandRunner.swift \
 		Tests/ShortcutCommandsTests.swift \

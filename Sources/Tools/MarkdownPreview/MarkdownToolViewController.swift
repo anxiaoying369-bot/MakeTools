@@ -53,7 +53,7 @@ public final class MarkdownToolViewController: NSViewController, WKNavigationDel
             filename: label,
             context: context,
             buttons: [openButton, copyMDButton, copyTextButton],
-            insets: NSEdgeInsets(top: 13, left: 20, bottom: 13, right: 20)
+            insets: NSEdgeInsets(top: 22, left: 24, bottom: 14, right: 24)
         )
 
         let separator = NSBox()
@@ -107,15 +107,8 @@ public final class MarkdownToolViewController: NSViewController, WKNavigationDel
 
     public func loadMarkdownFile(at url: URL) {
         loadViewIfNeeded()
-        let content: String
-        if let utf8 = try? String(contentsOf: url, encoding: .utf8) {
-            content = utf8
-        } else {
-            var usedEncoding: UInt = 0
-            guard let fallback = try? NSString(contentsOf: url, usedEncoding: &usedEncoding) else {
-                return
-            }
-            content = fallback as String
+        guard let content = try? MarkdownRenderer.readMarkdownFile(at: url) else {
+            return
         }
         restorePreview(Preview(url: url, markdown: content))
     }
